@@ -129,7 +129,7 @@ export function ReceiveModal({ isOpen, onClose }: ReceiveModalProps) {
 
         <div className={styles.info}>
           💡 Payments to this address show up on the Exchange as a buy offer:
-          orange while in the mempool, green once confirmed.
+          yellow while in the mempool, green once confirmed.
         </div>
 
         <div className={styles.actions}>

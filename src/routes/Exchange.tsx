@@ -117,6 +117,7 @@ export function Exchange() {
             )
           : finalizeTransaction(offer.unsignedPsbt, signed);
       await source.broadcast(hex);
+      source.watch?.(txid);
       markBroadcast(offerId, txid);
       setPlaced({
         txid,
@@ -277,7 +278,7 @@ export function Exchange() {
         {chat.length === 0 ? (
           <span style={{ color: "var(--osrs-text-gray)" }}>
             Click an empty slot to buy (receive) or sell (send). A slot glows
-            orange while it waits on the network and turns green after {target}{" "}
+            yellow while it waits on the network and turns green after {target}{" "}
             confirmation{target === 1 ? "" : "s"}.
           </span>
         ) : (

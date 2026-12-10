@@ -68,10 +68,16 @@ export type Slot =
 export interface SlotProgress {
   value: number;
   max: number;
-  /** Orange while in progress, green when done, red when aborted. */
+  /** Yellow while in progress, green when done, red when aborted. */
   tone: "pending" | "complete" | "aborted";
   /** Sweep a highlight across the bar: the offer is waiting on the network. */
   animated: boolean;
+  /**
+   * The bar is full yellow from the moment the transaction is in the
+   * mempool; `value` of `max` then fills it in green, one confirmation at a
+   * time, so the bar never shrinks.
+   */
+  full?: boolean;
   label: string;
 }
 
@@ -112,6 +118,7 @@ export function slotProgress(slot: Slot, target: number): SlotProgress {
         max: target,
         tone: "pending",
         animated: true,
+        full: true,
         label: "Waiting in the mempool",
       };
     case "confirming":
@@ -120,6 +127,7 @@ export function slotProgress(slot: Slot, target: number): SlotProgress {
         max: target,
         tone: "pending",
         animated: true,
+        full: true,
         label: `Confirmations ${confirmations}/${target}`,
       };
     case "complete":

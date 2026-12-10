@@ -380,7 +380,7 @@ export function Settings() {
           name={(n) => `${n} confirmation${n === 1 ? "" : "s"}`}
         />
         <p style={hint}>
-          Slots stay orange until a transaction has this many confirmations,
+          Slots stay yellow until a transaction has this many confirmations,
           then turn green.
         </p>
       </div>

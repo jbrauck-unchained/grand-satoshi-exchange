@@ -38,6 +38,8 @@ export interface ChainSource {
   /** Returns the txid. */
   broadcast(hex: string): Promise<string>;
   feeRates(): Promise<FeeRates>;
+  /** Keep an eye on a transaction this app just sent or asked for. */
+  watch?(txid: string): void;
 }
 
 export interface NodeConfig {
@@ -57,7 +59,7 @@ const atLeastOne = (rate: unknown) => {
   return Number.isFinite(n) && n > 0 ? Math.max(1, Math.ceil(n)) : 1;
 };
 
-async function mapLimit<T, R>(
+export async function mapLimit<T, R>(
   items: T[],
   limit: number,
   fn: (item: T) => Promise<R>,
@@ -85,9 +87,17 @@ export interface EsploraTx {
   fee?: number;
   status: { confirmed: boolean; block_height?: number; block_time?: number };
   vin: Array<{
+    /** The outpoint this input spends. */
+    txid?: string;
+    vout?: number;
     prevout?: { scriptpubkey_address?: string; value: number } | null;
   }>;
-  vout: Array<{ scriptpubkey_address?: string; value: number }>;
+  vout: Array<{
+    scriptpubkey_address?: string;
+    /** Like "v2_p2mr" or "v0_p2wpkh". */
+    scriptpubkey_type?: string;
+    value: number;
+  }>;
 }
 
 interface EsploraUtxo {
@@ -182,7 +192,12 @@ export function fetchEsploraTransport(baseUrl: string): EsploraTransport {
     const response = await fetch(`${baseUrl}${path}`, init);
     const text = await response.text();
     if (!response.ok) {
-      throw new Error(text.trim() || `HTTP ${response.status} for ${path}`);
+      // Proxies answer with HTML pages; their title is the useful part.
+      const title = /<title>([^<]*)<\/title>/i.exec(text)?.[1];
+      const message = title ?? (text.trim().slice(0, 200) || "no response");
+      throw new Error(
+        `The explorer answered ${response.status} for ${path}: ${message}`,
+      );
     }
     return text;
   };

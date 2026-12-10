@@ -4,7 +4,7 @@
 
 Import a Caravan wallet config and your coins show up in the bank as coin
 stacks. Payments are Grand Exchange offers: receiving is a buy offer, sending
-is a sell offer. A slot glows orange while its transaction waits in the
+is a sell offer. A slot glows yellow while its transaction waits in the
 mempool, fills as confirmations arrive, and turns green once it reaches the
 target you set (1, 3 or 6 confirmations). Collect a green slot to clear it.
 
@@ -17,7 +17,7 @@ target you set (1, 3 or 6 confirmations). Collect a green slot to clear it.
   (or MAX) and a fee rate; dust-sized change goes to the fee
 - **Signing**: Ledger (Device Management Kit over WebHID; the wallet policy is
   registered on first use and remembered) and Trezor
-- **Eight GE slots** with orange → green progress, chat-box messages, and
+- **Eight GE slots** with yellow → green progress, chat-box messages, and
   aborted (red) offers when a broadcast never reaches the mempool
 - **History** of everything that touched the wallet
 - **Backends**: mempool.space, Blockstream, or your own Bitcoin Core node
@@ -114,7 +114,7 @@ src/
 │   ├── chain.ts      # Esplora and Bitcoin Core sources behind one interface
 │   ├── sync.ts       # Gap-limit address scan and wallet snapshot
 │   ├── spend.ts      # Coin selection, fees, PSBT build, finalize
-│   ├── activity.ts   # Grand Exchange slot model (orange/green/red)
+│   ├── activity.ts   # Grand Exchange slot model (yellow/green/red)
 │   ├── shrincsnet.ts # SHRINCSNET endpoints, Tripwire, faucet
 │   └── p2mr/         # P2MR policies, tree, sighash, PSBT fields, sizes
 ├── stores/           # Zustand: settings, wallet + snapshot, offers/slots

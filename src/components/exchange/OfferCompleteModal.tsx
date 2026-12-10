@@ -163,7 +163,7 @@ export function OfferCompleteModal({
               lineHeight: "1.6",
             }}
           >
-            Your transaction is in the mempool. Its slot glows orange while it
+            Your transaction is in the mempool. Its slot glows yellow while it
             waits for a block and turns green once it confirms.
           </p>
         </div>

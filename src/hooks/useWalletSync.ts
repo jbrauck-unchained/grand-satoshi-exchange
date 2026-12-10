@@ -10,6 +10,7 @@ import { useExchange } from "@/stores/exchangeStore";
 import { useSettings } from "@/stores/settingsStore";
 import { useWallet } from "@/stores/walletStore";
 import { useChainSource } from "./useChainSource";
+import { useScanBehind } from "@/stores/scanStore";
 
 const walletKey = (config: WalletConfig | null) =>
   isP2mrConfig(config)
@@ -46,6 +47,7 @@ export function useWalletSync({ owner = false } = {}) {
       s.snapshot?.transactions.some((t) => t.confirmations < target) ?? false,
   );
 
+  const scanBehind = useScanBehind();
   const fast = backend === "node" ? 5_000 : 15_000;
   const slow = backend === "node" ? 15_000 : 60_000;
 
@@ -60,7 +62,8 @@ export function useWalletSync({ owner = false } = {}) {
             useWallet.getState().snapshot?.addresses,
           ),
     enabled: !!config && !!source && !problem,
-    refetchInterval: busy || unconfirmed ? fast : slow,
+    // A block scan that hasn't caught up continues right away.
+    refetchInterval: scanBehind ? 1_000 : busy || unconfirmed ? fast : slow,
     refetchIntervalInBackground: true,
     retry: 1,
     staleTime: 0,

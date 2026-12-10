@@ -13,7 +13,13 @@ import {
   fetchTripwire,
   shrincsnetTxUrl,
 } from "@/lib/shrincsnet";
-import { useIsShrincsnet } from "@/stores/settingsStore";
+import { useIsShrincsnet, useSettings } from "@/stores/settingsStore";
+import { txState } from "@/lib/activity";
+import { useChainSource } from "@/hooks/useChainSource";
+import { RECENT_BLOCKS } from "@/lib/blockScan";
+import { isP2mrConfig } from "@/lib/p2mr/wallet";
+import { useScanProgress } from "@/stores/scanStore";
+import { useWallet } from "@/stores/walletStore";
 
 const pill: CSSProperties = {
   display: "inline-flex",
@@ -86,6 +92,14 @@ export function FaucetButton({
 }) {
   const [state, setState] = useState<FaucetState>({ stage: "idle" });
   const busy = ["challenge", "work", "claim"].includes(state.stage);
+  const snapshot = useWallet((s) => s.snapshot);
+  const target = useSettings((s) => s.confirmationTarget);
+  const { source } = useChainSource();
+  const claimed =
+    state.stage === "done"
+      ? snapshot?.transactions.find((t) => t.txid === state.txid)
+      : undefined;
+  const claimedState = txState(claimed?.confirmations ?? 0, target);
 
   const claim = async () => {
     try {
@@ -100,6 +114,7 @@ export function FaucetButton({
           ),
       );
       setState({ stage: "done", txid });
+      source?.watch?.(txid);
       onClaimed?.(txid);
     } catch (error) {
       setState({
@@ -124,20 +139,95 @@ export function FaucetButton({
         />
       )}
       {state.stage === "done" && (
-        <a
-          href={shrincsnetTxUrl(state.txid)}
-          target="_blank"
-          rel="noopener noreferrer"
-          style={{ color: "var(--osrs-text-cyan)", fontSize: "11px" }}
-        >
-          Coins on their way: {state.txid.slice(0, 16)}…
-        </a>
+        <>
+          <ThickProgressBar
+            value={Math.min(claimed?.confirmations ?? 0, target)}
+            max={target}
+            tone={claimedState === "complete" ? "complete" : "pending"}
+            animated={claimedState !== "complete"}
+            full
+            label={
+              claimedState === "complete"
+                ? "Faucet coins confirmed: they're in the bank"
+                : claimedState === "confirming"
+                  ? `Faucet coins: ${claimed?.confirmations}/${target} confirmations`
+                  : "Faucet coins waiting in the mempool"
+            }
+          />
+          <a
+            href={shrincsnetTxUrl(state.txid)}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{ color: "var(--osrs-text-cyan)", fontSize: "10px" }}
+          >
+            {state.txid.slice(0, 16)}… on the explorer
+          </a>
+        </>
       )}
       {state.stage === "error" && (
         <span style={{ color: "var(--osrs-text-red)", fontSize: "11px" }}>
           Faucet: {state.message}
         </span>
       )}
+    </div>
+  );
+}
+
+/** How far the block scan has read, and a way to look further back. */
+export function ScanStatus() {
+  const progress = useScanProgress((s) => s.progress);
+  const birthHeight = useWallet((s) =>
+    isP2mrConfig(s.config) ? s.config.birthHeight : undefined,
+  );
+  const [from, setFrom] = useState("");
+
+  const rescan = () => {
+    const height = Number(from);
+    if (!height) return;
+    useWallet.setState(({ config }) =>
+      isP2mrConfig(config)
+        ? { config: { ...config, birthHeight: height }, snapshot: null }
+        : {},
+    );
+    setFrom("");
+  };
+
+  return (
+    <div style={{ display: "grid", gap: "6px", fontSize: "11px" }}>
+      <span style={{ color: "var(--osrs-text-gray)" }}>
+        {progress
+          ? progress.scannedTo < progress.tip
+            ? `Reading blocks: ${progress.scannedTo.toLocaleString()} of ${progress.tip.toLocaleString()}`
+            : `Up to date at block ${progress.tip.toLocaleString()}`
+          : "Reading blocks..."}
+        {` · coins found from block ${birthHeight ?? `${RECENT_BLOCKS} back`}`}
+      </span>
+      <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+        <input
+          value={from}
+          inputMode="numeric"
+          placeholder="block"
+          aria-label="Rescan from block"
+          onChange={(e) => setFrom(e.target.value.replace(/\D/g, ""))}
+          style={{
+            width: "80px",
+            padding: "3px 6px",
+            fontSize: "11px",
+            backgroundColor: "var(--osrs-brown-medium)",
+            color: "var(--osrs-text-white)",
+            border: "2px solid var(--inv-slot-border)",
+            borderRadius: "4px",
+          }}
+        />
+        <Button
+          variant="secondary"
+          style={{ fontSize: "10px", padding: "2px 8px" }}
+          disabled={!from}
+          onClick={rescan}
+        >
+          Rescan from block
+        </Button>
+      </div>
     </div>
   );
 }

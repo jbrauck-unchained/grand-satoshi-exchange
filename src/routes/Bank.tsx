@@ -11,6 +11,7 @@ import { ReceiveModal } from "../components/modals/ReceiveModal";
 import { CreateOfferModal } from "../components/exchange/CreateOfferModal";
 import {
   FaucetButton,
+  ScanStatus,
   TripwireBadge,
   useTripwire,
 } from "../components/vault/Shrincsnet";
@@ -21,6 +22,7 @@ import { reservedOutpoints } from "@/lib/activity";
 import type { Utxo } from "@/lib/types";
 import { useWalletSync } from "@/hooks/useWalletSync";
 import { useExchange } from "@/stores/exchangeStore";
+import { useSettings } from "@/stores/settingsStore";
 import { balanceOf, useWallet } from "@/stores/walletStore";
 
 const panel: CSSProperties = {
@@ -48,6 +50,7 @@ export function Bank() {
   const [importOpen, setImportOpen] = useState(false);
   const [vaultOpen, setVaultOpen] = useState(false);
   const tripwire = useTripwire();
+  const backend = useSettings((s) => s.backend);
   const [receiveOpen, setReceiveOpen] = useState(false);
   const [sendOpen, setSendOpen] = useState(false);
 
@@ -230,6 +233,11 @@ export function Bank() {
             </h3>
             <TripwireBadge />
           </div>
+          {backend === "shrincsnet" && (
+            <div style={{ marginBottom: "10px" }}>
+              <ScanStatus />
+            </div>
+          )}
           <div style={{ marginBottom: "10px", maxWidth: "260px" }}>
             <FaucetButton
               address={vaultAddress(config)}

@@ -18,6 +18,11 @@ export interface P2mrWalletConfig {
   keysInfo: string[];
   /** A name for each key, by index. */
   keyLabels?: string[];
+  /**
+   * The first block that can hold the vault's coins, where a block scan
+   * starts. Unset: the most recent blocks only.
+   */
+  birthHeight?: number;
 }
 
 export type WalletConfig = MultisigWalletConfig | P2mrWalletConfig;

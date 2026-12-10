@@ -24,6 +24,8 @@ import { type P2mrWalletConfig } from "@/lib/p2mr/wallet";
 import { useExchange } from "@/stores/exchangeStore";
 import { useSettings } from "@/stores/settingsStore";
 import { useWallet } from "@/stores/walletStore";
+import { SHRINCSNET } from "@/lib/shrincsnet";
+import { RECENT_BLOCKS } from "@/lib/blockScan";
 
 const input: CSSProperties = {
   width: "100%",
@@ -186,6 +188,8 @@ export function VaultForgeModal({
   ]);
   const [fromDescriptor, setFromDescriptor] = useState("");
   const [fromError, setFromError] = useState<string | null>(null);
+  const [scanFrom, setScanFrom] = useState("");
+  const [saving, setSaving] = useState(false);
 
   const preview = useMemo(():
     | { config: P2mrWalletConfig; error?: undefined }
@@ -222,10 +226,23 @@ export function VaultForgeModal({
     }
   }, [mode, descriptor, keysText, cosigners, leaves, name]);
 
-  const save = () => {
+  const save = async () => {
     if (!preview?.config) return;
+    setSaving(true);
+    let birthHeight = scanFrom.trim() ? Number(scanFrom) : undefined;
+    // A vault forged now can't hold older coins: scan from the tip.
+    if (birthHeight === undefined && mode === "forge") {
+      try {
+        const response = await fetch(`${SHRINCSNET.api}/blocks/tip/height`);
+        if (response.ok)
+          birthHeight = Math.max(1, Number(await response.text()) - 1);
+      } catch {
+        // Unknown tip: scan recent blocks instead.
+      }
+    }
+    setSaving(false);
     useExchange.getState().reset();
-    useWallet.getState().importWallet(preview.config);
+    useWallet.getState().importWallet({ ...preview.config, birthHeight });
     const settings = useSettings.getState();
     settings.setNetwork(Network.SIGNET);
     if (settings.backend !== "node") settings.setBackend("shrincsnet");
@@ -538,6 +555,19 @@ export function VaultForgeModal({
 
       {mode === "import" ? importTab : forgeTab}
 
+      <label style={{ ...label, marginTop: "10px" }}>
+        Look for coins from block{" "}
+        {mode === "import"
+          ? `(blank: the last ${RECENT_BLOCKS} blocks; 1 for the whole chain, which is slow)`
+          : "(blank: the current block, as a new vault has no coins yet)"}
+      </label>
+      <input
+        style={{ ...input, width: "140px", marginBottom: "10px" }}
+        value={scanFrom}
+        inputMode="numeric"
+        onChange={(e) => setScanFrom(e.target.value.replace(/\D/g, ""))}
+      />
+
       <div style={{ ...section, marginTop: "10px" }}>
         <div
           style={{
@@ -575,8 +605,12 @@ export function VaultForgeModal({
         <Button variant="secondary" onClick={onClose}>
           Cancel
         </Button>
-        <Button variant="primary" onClick={save} disabled={!preview?.config}>
-          Open vault
+        <Button
+          variant="primary"
+          onClick={save}
+          disabled={!preview?.config || saving}
+        >
+          {saving ? "Opening..." : "Open vault"}
         </Button>
       </div>
     </Modal>

@@ -1,7 +1,10 @@
 /**
- * Grand Exchange offer bar: orange while an offer is in progress, green
+ * Grand Exchange offer bar: yellow while an offer is in progress, green
  * when it completes, red when it was aborted. An animated bar has a light
  * sweeping across it to show it's waiting on the network.
+ *
+ * A `full` bar is all yellow from the start (a transaction in the mempool)
+ * and fills in green as `value` approaches `max` (confirmations).
  */
 
 export interface ThickProgressBarProps {
@@ -9,6 +12,7 @@ export interface ThickProgressBarProps {
   max: number;
   tone: "pending" | "complete" | "aborted";
   animated?: boolean;
+  full?: boolean;
   label?: string;
   height?: number;
 }
@@ -19,19 +23,33 @@ const FILL = {
   aborted: "var(--ge-progress-aborted)",
 };
 
-/** Keep a sliver of colour on a bar that has started but not moved yet. */
+/** Keep a sliver of colour on a partial bar that has started but not moved. */
 const MIN_ANIMATED_PERCENT = 6;
+
+const layer = (width: number, color: string) => (
+  <div
+    style={{
+      position: "absolute",
+      inset: 0,
+      width: `${width}%`,
+      backgroundColor: color,
+      transition: "width 0.6s ease-out, background-color 0.4s ease-out",
+      boxShadow: "inset 0 -3px 0 rgba(0, 0, 0, 0.3)",
+    }}
+  />
+);
 
 export function ThickProgressBar({
   value,
   max,
   tone,
   animated = false,
+  full = false,
   label,
   height = 18,
 }: ThickProgressBarProps) {
   let percent = max > 0 ? Math.min((value / max) * 100, 100) : 0;
-  if (animated) percent = Math.max(percent, MIN_ANIMATED_PERCENT);
+  if (animated && !full) percent = Math.max(percent, MIN_ANIMATED_PERCENT);
 
   return (
     <div style={{ width: "100%" }}>
@@ -51,16 +69,14 @@ export function ThickProgressBar({
           overflow: "hidden",
         }}
       >
-        <div
-          style={{
-            position: "absolute",
-            inset: 0,
-            width: `${percent}%`,
-            backgroundColor: FILL[tone],
-            transition: "width 0.6s ease-out, background-color 0.4s ease-out",
-            boxShadow: "inset 0 -3px 0 rgba(0, 0, 0, 0.3)",
-          }}
-        />
+        {full && tone === "pending" ? (
+          <>
+            {layer(100, FILL.pending)}
+            {percent > 0 && layer(percent, FILL.complete)}
+          </>
+        ) : (
+          layer(percent, FILL[tone])
+        )}
         {animated && (
           <div
             className="ge-shimmer"
@@ -70,7 +86,7 @@ export function ThickProgressBar({
               bottom: 0,
               width: "40%",
               background:
-                "linear-gradient(90deg, transparent, rgba(255, 200, 80, 0.45), transparent)",
+                "linear-gradient(90deg, transparent, rgba(255, 245, 180, 0.5), transparent)",
               animation: "geShimmer 1.6s linear infinite",
             }}
           />

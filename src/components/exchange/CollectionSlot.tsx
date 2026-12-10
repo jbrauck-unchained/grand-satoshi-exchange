@@ -71,7 +71,7 @@ function heading(slot: Slot): { title: string; icon: string; status: string } {
 const STATUS_COLOR: Record<string, string> = {
   Signing: "var(--osrs-text-orange)",
   Signed: "var(--osrs-text-orange)",
-  Mempool: "var(--osrs-text-orange)",
+  Mempool: "var(--osrs-text-yellow)",
   Confirming: "var(--osrs-text-yellow)",
   Complete: "var(--osrs-text-green)",
   Aborted: "var(--osrs-text-red)",

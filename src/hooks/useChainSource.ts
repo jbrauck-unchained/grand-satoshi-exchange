@@ -1,14 +1,59 @@
 import { useMemo } from "react";
 import { PublicBitcoinProvider } from "@caravan/clients";
+import type { Network } from "@caravan/bitcoin";
 import {
   esploraChainSource,
   fetchEsploraTransport,
   nodeChainSource,
   publicChainSource,
   type ChainSource,
+  type NodeConfig,
 } from "@/lib/chain";
 import { SHRINCSNET } from "@/lib/shrincsnet";
-import { backendProblem, useSettings } from "@/stores/settingsStore";
+import { blockScanChainSource } from "@/lib/blockScan";
+import { isP2mrConfig, vaultAddress } from "@/lib/p2mr/wallet";
+import { useScanProgress } from "@/stores/scanStore";
+import { useWallet } from "@/stores/walletStore";
+import {
+  backendProblem,
+  useSettings,
+  type Backend,
+} from "@/stores/settingsStore";
+
+function createSource(
+  network: Network,
+  backend: Backend,
+  node: NodeConfig,
+  vault: string | null,
+): ChainSource {
+  if (backend === "node") return nodeChainSource(node);
+  if (backend === "shrincsnet") {
+    const transport = fetchEsploraTransport(SHRINCSNET.api);
+    if (vault) {
+      const [address, birth] = vault.split("@");
+      return blockScanChainSource(
+        transport,
+        address,
+        Number(birth),
+        useScanProgress.getState().set,
+      );
+    }
+    return esploraChainSource(transport);
+  }
+  return publicChainSource(
+    network,
+    backend === "blockstream"
+      ? PublicBitcoinProvider.BLOCKSTREAM
+      : PublicBitcoinProvider.MEMPOOL,
+  );
+}
+
+/**
+ * One source per configuration, shared by every component: sources keep
+ * state (caches, a block scan's progress, transactions to watch) that must
+ * not split between the sync and, say, the faucet button.
+ */
+let shared: { key: string; source: ChainSource } | null = null;
 
 /**
  * The chain source for the current settings, or null with the reason when
@@ -23,29 +68,28 @@ export function useChainSource(): {
   const network = useSettings((s) => s.network);
   const backend = useSettings((s) => s.backend);
   const node = useSettings((s) => s.node);
+  // SHRINCSNET's address index times out, so a vault there scans blocks.
+  const vault = useWallet((s) =>
+    isP2mrConfig(s.config)
+      ? `${vaultAddress(s.config)}@${s.config.birthHeight ?? 0}`
+      : null,
+  );
 
   return useMemo(() => {
-    const key = [network, backend, node.url, node.walletName].join("|");
+    const key = [
+      network,
+      backend,
+      node.url,
+      node.username,
+      node.password,
+      node.walletName,
+      vault,
+    ].join("|");
     const problem = backendProblem(network, backend);
     if (problem) return { source: null, problem, key };
-    if (backend === "node") {
-      return { source: nodeChainSource(node), problem: null, key };
+    if (shared?.key !== key) {
+      shared = { key, source: createSource(network, backend, node, vault) };
     }
-    if (backend === "shrincsnet") {
-      return {
-        source: esploraChainSource(fetchEsploraTransport(SHRINCSNET.api)),
-        problem: null,
-        key,
-      };
-    }
-    const provider =
-      backend === "blockstream"
-        ? PublicBitcoinProvider.BLOCKSTREAM
-        : PublicBitcoinProvider.MEMPOOL;
-    return {
-      source: publicChainSource(network, provider),
-      problem: null,
-      key,
-    };
-  }, [network, backend, node]);
+    return { source: shared.source, problem: null, key };
+  }, [network, backend, node, vault]);
 }

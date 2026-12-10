@@ -29,7 +29,7 @@
   --ge-slot-active: #5d5349; /* Active offer */
   --ge-progress-bg: #2d2822; /* Progress bar bg */
   --ge-progress-fill: #00b300; /* Progress bar fill (complete) */
-  --ge-progress-pending: #d88020; /* Offer in progress */
+  --ge-progress-pending: #d9b51c; /* Offer in progress: waiting on the network */
   --ge-progress-aborted: #8f0000; /* Offer aborted */
 
   /* Inventory */
