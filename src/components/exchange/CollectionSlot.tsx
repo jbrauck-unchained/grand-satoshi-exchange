@@ -1,87 +1,107 @@
-/**
- * Grand Satoshi Exchange - Collection Slot Component
- *
- * Unified slot component that can display either:
- * - Empty slot (click to choose send/receive)
- * - Outgoing transaction (pending offer)
- * - Incoming transaction (monitored)
- */
-
-import type { ExchangeSlotData } from "@/types/exchangeSlot";
-import { getSlotProgress } from "@/types/exchangeSlot";
+import type { CSSProperties } from "react";
+import { slotProgress, type Slot } from "@/lib/activity";
 import { Button } from "../ui/Button";
-import { ThickProgressBar } from "../ui/ProgressBar/ThickProgressBar";
 import { GoldAmount } from "../ui/Display/GoldAmount";
+import { ThickProgressBar } from "../ui/ProgressBar/ThickProgressBar";
 
 export interface CollectionSlotProps {
-  /** Slot number (1-8) */
   slotNumber: number;
-  /** Slot data */
-  slot: ExchangeSlotData;
-  /** Callback when empty slot is clicked */
-  onClickEmpty?: () => void;
-  /** Callback when user clicks to sign */
-  onSign?: (offerId: string) => void;
-  /** Callback when user clicks to broadcast */
-  onBroadcast?: (offerId: string) => void;
-  /** Callback when user clicks to cancel offer */
-  onCancelOffer?: (offerId: string) => void;
-  /** Callback when user clicks to view incoming transaction */
-  onViewIncoming?: (txid: string) => void;
+  slot: Slot | null;
+  confirmationTarget: number;
+  onClickEmpty: () => void;
+  onSign: (offerId: string) => void;
+  onBroadcast: (offerId: string) => void;
+  onAbort: (offerId: string) => void;
+  onView: (txid: string) => void;
+  onCollect: (txid: string) => void;
+  broadcasting: boolean;
 }
 
-/**
- * Truncate address for display
- */
-function truncateAddress(address: string, chars = 6): string {
-  if (address.length <= chars * 2) return address;
-  return `${address.slice(0, chars)}...${address.slice(-chars)}`;
+const frame: CSSProperties = {
+  padding: "12px",
+  backgroundColor: "var(--osrs-brown-dark)",
+  border: "2px solid var(--inv-slot-border)",
+  borderRadius: "4px",
+  minHeight: "180px",
+  display: "flex",
+  flexDirection: "column",
+};
+
+const small: CSSProperties = { fontSize: "11px", padding: "4px 8px" };
+
+const short = (s: string, chars = 6) =>
+  s.length <= chars * 2 ? s : `${s.slice(0, chars)}...${s.slice(-chars)}`;
+
+function heading(slot: Slot): { title: string; icon: string; status: string } {
+  if (slot.kind === "offer") {
+    return {
+      title: "Sell offer",
+      icon: "/assets/exchange/gse_out.svg",
+      status: slot.state === "ready" ? "Signed" : "Signing",
+    };
+  }
+  const status = {
+    mempool: "Mempool",
+    confirming: "Confirming",
+    complete: "Complete",
+    aborted: "Aborted",
+  }[slot.state];
+  switch (slot.tx.direction) {
+    case "incoming":
+      return {
+        title: "Buy offer",
+        icon: "/assets/exchange/gse_in.svg",
+        status,
+      };
+    case "self":
+      return {
+        title: "Moving coins",
+        icon: "/assets/exchange/gse_out.svg",
+        status,
+      };
+    default:
+      return {
+        title: "Sell offer",
+        icon: "/assets/exchange/gse_out.svg",
+        status,
+      };
+  }
 }
 
-/**
- * Truncate txid for display
- */
-function truncateTxid(txid: string): string {
-  return `${txid.slice(0, 8)}...`;
-}
+const STATUS_COLOR: Record<string, string> = {
+  Signing: "var(--osrs-text-orange)",
+  Signed: "var(--osrs-text-orange)",
+  Mempool: "var(--osrs-text-orange)",
+  Confirming: "var(--osrs-text-yellow)",
+  Complete: "var(--osrs-text-green)",
+  Aborted: "var(--osrs-text-red)",
+};
 
-/**
- * Render CollectionSlot component
- */
 export function CollectionSlot({
   slotNumber,
   slot,
+  confirmationTarget,
   onClickEmpty,
   onSign,
   onBroadcast,
-  onCancelOffer,
-  onViewIncoming,
+  onAbort,
+  onView,
+  onCollect,
+  broadcasting,
 }: CollectionSlotProps) {
-  // Empty slot - show click to choose send/receive
-  if (slot.type === "empty") {
+  if (!slot) {
     return (
-      <div
+      <button
+        type="button"
+        className="ge-empty-slot"
+        onClick={onClickEmpty}
         style={{
-          padding: "16px",
-          backgroundColor: "var(--osrs-brown-dark)",
-          border: "2px solid var(--inv-slot-border)",
-          borderRadius: "4px",
-          minHeight: "180px",
-          display: "flex",
-          flexDirection: "column",
+          ...frame,
           alignItems: "center",
           justifyContent: "center",
           cursor: "pointer",
-          transition: "all 0.2s",
-        }}
-        onClick={onClickEmpty}
-        onMouseEnter={(e) => {
-          e.currentTarget.style.backgroundColor = "var(--osrs-brown-medium)";
-          e.currentTarget.style.borderColor = "var(--osrs-gold)";
-        }}
-        onMouseLeave={(e) => {
-          e.currentTarget.style.backgroundColor = "var(--osrs-brown-dark)";
-          e.currentTarget.style.borderColor = "var(--inv-slot-border)";
+          font: "inherit",
+          width: "100%",
         }}
       >
         <div
@@ -93,266 +113,130 @@ export function CollectionSlot({
         >
           Slot {slotNumber}
         </div>
-        <div
-          style={{
-            color: "var(--osrs-text-yellow)",
-            fontSize: "14px",
-            textAlign: "center",
-          }}
-        >
-          Click to use
+        <div style={{ color: "var(--osrs-text-yellow)", fontSize: "14px" }}>
+          Empty
         </div>
-      </div>
+      </button>
     );
   }
 
-  // Get progress information
-  const progress = getSlotProgress(slot);
+  const { title, icon, status } = heading(slot);
+  const progress = slotProgress(slot, confirmationTarget);
+  const amount =
+    slot.kind === "offer" ? slot.offer.amountSats : slot.tx.amountSats;
+  const detail =
+    slot.kind === "offer"
+      ? `→ ${short(slot.offer.destination)}`
+      : slot.tx.direction === "incoming"
+        ? `← ${short(slot.tx.txid, 8)}`
+        : `→ ${short(slot.tx.counterparty ?? slot.tx.txid)}`;
 
-  // Outgoing transaction (pending offer)
-  if (slot.type === "outgoing") {
-    const offer = slot.data;
-    const isReady = offer.status === "ready";
-    const isBroadcasting = offer.status === "broadcasting";
-
-    return (
+  return (
+    <div style={frame} data-slot-state={slot.state}>
       <div
         style={{
-          padding: "12px",
-          backgroundColor: "var(--osrs-brown-dark)",
-          border: "2px solid var(--inv-slot-border)",
-          borderRadius: "4px",
-          minHeight: "180px",
           display: "flex",
-          flexDirection: "column",
+          alignItems: "center",
+          gap: "8px",
+          marginBottom: "8px",
         }}
       >
-        {/* Header with icon */}
+        <img src={icon} alt="" width="24" height="24" />
+        <div style={{ flex: 1 }}>
+          <div style={{ color: "var(--osrs-text-yellow)", fontSize: "12px" }}>
+            {title}
+          </div>
+          <div style={{ color: "var(--osrs-text-gray)", fontSize: "10px" }}>
+            Slot {slotNumber}
+          </div>
+        </div>
         <div
           style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "8px",
-            marginBottom: "8px",
+            color: STATUS_COLOR[status],
+            fontSize: "10px",
+            textTransform: "uppercase",
           }}
         >
-          <img
-            src="/assets/exchange/gse_out.svg"
-            alt="Outgoing"
-            width="24"
-            height="24"
-          />
-          <div style={{ flex: 1 }}>
-            <div style={{ color: "var(--osrs-text-yellow)", fontSize: "12px" }}>
-              Sending
-            </div>
-            <div style={{ color: "var(--osrs-text-gray)", fontSize: "10px" }}>
-              Slot {slotNumber}
-            </div>
-          </div>
-          <div
-            style={{
-              color: "var(--osrs-text-orange)",
-              fontSize: "10px",
-              textTransform: "uppercase",
-            }}
-          >
-            {offer.status}
-          </div>
-        </div>
-
-        {/* Amount */}
-        <div style={{ marginBottom: "8px" }}>
-          <GoldAmount
-            sats={Number(offer.amount)}
-            showBtc={false}
-            size="normal"
-          />
-        </div>
-
-        {/* Destination */}
-        <div style={{ marginBottom: "8px" }}>
-          <div
-            style={{
-              color: "var(--osrs-text-white)",
-              fontSize: "10px",
-              fontFamily: "monospace",
-            }}
-          >
-            → {truncateAddress(offer.destination)}
-          </div>
-        </div>
-
-        {/* Progress bar */}
-        {progress && (
-          <div style={{ marginBottom: "12px" }}>
-            <ThickProgressBar
-              current={progress.current}
-              max={progress.max}
-              height={16}
-              variant={progress.variant}
-              label={progress.label}
-            />
-          </div>
-        )}
-
-        {/* Actions */}
-        <div
-          style={{
-            display: "flex",
-            gap: "6px",
-            marginTop: "auto",
-            flexWrap: "wrap",
-          }}
-        >
-          {!isReady && !isBroadcasting && (
-            <Button
-              variant="primary"
-              onClick={() => onSign?.(offer.id)}
-              disabled={isBroadcasting}
-              style={{ fontSize: "11px", padding: "4px 8px" }}
-            >
-              Sign
-            </Button>
-          )}
-
-          {isReady && !isBroadcasting && (
-            <Button
-              variant="primary"
-              onClick={() => onBroadcast?.(offer.id)}
-              style={{ fontSize: "11px", padding: "4px 8px" }}
-            >
-              Broadcast
-            </Button>
-          )}
-
-          {isBroadcasting && (
-            <Button
-              variant="primary"
-              disabled
-              style={{ fontSize: "11px", padding: "4px 8px" }}
-            >
-              Broadcasting...
-            </Button>
-          )}
-
-          <Button
-            variant="danger"
-            onClick={() => onCancelOffer?.(offer.id)}
-            disabled={isBroadcasting}
-            style={{ fontSize: "11px", padding: "4px 8px" }}
-          >
-            Cancel
-          </Button>
+          {status}
         </div>
       </div>
-    );
-  }
 
-  // Incoming transaction
-  if (slot.type === "incoming") {
-    const tx = slot.data;
-    const confirmations = tx.confirmations || 0;
-
-    return (
+      <div style={{ marginBottom: "6px" }}>
+        <GoldAmount sats={amount} />
+      </div>
       <div
         style={{
-          padding: "12px",
-          backgroundColor: "var(--osrs-brown-dark)",
-          border: "2px solid var(--inv-slot-border)",
-          borderRadius: "4px",
-          minHeight: "180px",
-          display: "flex",
-          flexDirection: "column",
+          color: "var(--osrs-text-white)",
+          fontSize: "10px",
+          fontFamily: "monospace",
+          marginBottom: "10px",
         }}
       >
-        {/* Header with icon */}
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "8px",
-            marginBottom: "8px",
-          }}
-        >
-          <img
-            src="/assets/exchange/gse_in.svg"
-            alt="Incoming"
-            width="24"
-            height="24"
-          />
-          <div style={{ flex: 1 }}>
-            <div style={{ color: "var(--osrs-text-yellow)", fontSize: "12px" }}>
-              Receiving
-            </div>
-            <div style={{ color: "var(--osrs-text-gray)", fontSize: "10px" }}>
-              Slot {slotNumber}
-            </div>
-          </div>
-          <div
-            style={{
-              color:
-                confirmations === 0
-                  ? "var(--osrs-text-orange)"
-                  : confirmations < 6
-                    ? "var(--osrs-text-yellow)"
-                    : "var(--osrs-green)",
-              fontSize: "10px",
-              textTransform: "uppercase",
-            }}
-          >
-            {confirmations === 0
-              ? "Mempool"
-              : confirmations < 6
-                ? "Confirming"
-                : "Confirmed"}
-          </div>
-        </div>
-
-        {/* Amount */}
-        <div style={{ marginBottom: "8px" }}>
-          <GoldAmount sats={Number(tx.amount)} showBtc={false} size="normal" />
-        </div>
-
-        {/* Transaction ID */}
-        <div style={{ marginBottom: "8px" }}>
-          <div
-            style={{
-              color: "var(--osrs-text-white)",
-              fontSize: "10px",
-              fontFamily: "monospace",
-            }}
-          >
-            ← {truncateTxid(tx.txid)}
-          </div>
-        </div>
-
-        {/* Progress bar */}
-        {progress && (
-          <div style={{ marginBottom: "12px" }}>
-            <ThickProgressBar
-              current={progress.current}
-              max={progress.max}
-              height={16}
-              variant={progress.variant}
-              label={progress.label}
-            />
-          </div>
-        )}
-
-        {/* Actions */}
-        <div style={{ marginTop: "auto" }}>
-          <Button
-            variant="secondary"
-            onClick={() => onViewIncoming?.(tx.txid)}
-            style={{ fontSize: "11px", padding: "4px 8px", width: "100%" }}
-          >
-            View Details
-          </Button>
-        </div>
+        {detail}
       </div>
-    );
-  }
 
-  return null;
+      <div style={{ marginBottom: "12px" }}>
+        <ThickProgressBar {...progress} />
+      </div>
+
+      <div
+        style={{
+          display: "flex",
+          gap: "6px",
+          marginTop: "auto",
+          flexWrap: "wrap",
+        }}
+      >
+        {slot.kind === "offer" ? (
+          <>
+            {slot.state === "signing" ? (
+              <Button
+                variant="primary"
+                style={small}
+                onClick={() => onSign(slot.offer.id)}
+              >
+                Sign
+              </Button>
+            ) : (
+              <Button
+                variant="primary"
+                style={small}
+                disabled={broadcasting}
+                onClick={() => onBroadcast(slot.offer.id)}
+              >
+                {broadcasting ? "Broadcasting..." : "Broadcast"}
+              </Button>
+            )}
+            <Button
+              variant="danger"
+              style={small}
+              disabled={broadcasting}
+              onClick={() => onAbort(slot.offer.id)}
+            >
+              Abort offer
+            </Button>
+          </>
+        ) : (
+          <>
+            {(slot.state === "complete" || slot.state === "aborted") && (
+              <Button
+                variant="primary"
+                style={small}
+                onClick={() => onCollect(slot.tx.txid)}
+              >
+                Collect
+              </Button>
+            )}
+            <Button
+              variant="secondary"
+              style={small}
+              onClick={() => onView(slot.tx.txid)}
+            >
+              View
+            </Button>
+          </>
+        )}
+      </div>
+    </div>
+  );
 }

@@ -23,6 +23,17 @@ export default defineConfig({
       "@types": path.resolve(__dirname, "./src/types"),
     },
   },
+  server: {
+    proxy: {
+      // Bitcoin Core sends no CORS headers, so the browser can't call it
+      // directly. Settings' default node URL, /bitcoind, comes through here.
+      "/bitcoind": {
+        target: process.env.GSE_BITCOIND_URL ?? "http://127.0.0.1:18443",
+        changeOrigin: true,
+        rewrite: (p) => p.replace(/^\/bitcoind/, "") || "/",
+      },
+    },
+  },
   build: {
     target: "esnext",
     outDir: "build",

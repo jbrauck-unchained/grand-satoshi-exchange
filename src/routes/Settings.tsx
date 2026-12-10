@@ -1,153 +1,285 @@
 /**
- * Grand Satoshi Exchange - Settings
- *
- * Configuration for network, blockchain provider, and wallet management.
+ * Network, chain backend, node connection, confirmation target and wallet.
  */
 
-import { useState, useEffect } from "react";
-import { Button } from "../components/ui/Button";
-import {
-  useClientStore,
-  getNetworkName,
-  getClientTypeName,
-  PrivateClientConfig,
-} from "@/stores/clientStore";
-import { useWalletStore } from "@/stores/walletStore";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { Network } from "@caravan/bitcoin";
-import { ClientType } from "@caravan/clients";
+import { useQueryClient } from "@tanstack/react-query";
+import { Button } from "../components/ui/Button";
+import { ConfirmDialog } from "../components/ui/Modal";
+import { importWalletIntoNode, rpc, type NodeConfig } from "@/lib/chain";
+import { walletDescriptors } from "@/lib/derivation";
+import { useExchange } from "@/stores/exchangeStore";
+import {
+  BACKEND_NAMES,
+  CONFIRMATION_TARGETS,
+  NETWORK_NAMES,
+  backendProblem,
+  useSettings,
+  type Backend,
+} from "@/stores/settingsStore";
+import { useWallet } from "@/stores/walletStore";
+
+const section: CSSProperties = {
+  padding: "16px",
+  backgroundColor: "var(--osrs-brown-dark)",
+  border: "2px solid var(--inv-slot-border)",
+  borderRadius: "4px",
+  marginBottom: "16px",
+};
+const heading: CSSProperties = {
+  color: "var(--osrs-text-yellow)",
+  fontSize: "14px",
+  marginBottom: "8px",
+};
+const hint: CSSProperties = {
+  color: "var(--osrs-text-gray)",
+  fontSize: "11px",
+  lineHeight: 1.5,
+  marginTop: "8px",
+};
+const input: CSSProperties = {
+  width: "100%",
+  padding: "6px 8px",
+  fontSize: "12px",
+  backgroundColor: "var(--osrs-brown-medium)",
+  color: "var(--osrs-text-white)",
+  border: "2px solid var(--inv-slot-border)",
+  borderRadius: "4px",
+  fontFamily: "inherit",
+};
+
+function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <label style={{ display: "block", marginBottom: "12px" }}>
+      <span
+        style={{
+          display: "block",
+          color: "var(--osrs-text-orange)",
+          fontSize: "12px",
+          marginBottom: "4px",
+        }}
+      >
+        {label}
+      </span>
+      {children}
+    </label>
+  );
+}
+
+function Choices<T extends string | number>({
+  options,
+  value,
+  onChange,
+  name,
+}: {
+  options: readonly T[];
+  value: T;
+  onChange: (v: T) => void;
+  name: (v: T) => string;
+}) {
+  return (
+    <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+      {options.map((o) => (
+        <Button
+          key={o}
+          variant={o === value ? "primary" : "secondary"}
+          onClick={() => onChange(o)}
+        >
+          {name(o)}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+/** Bitcoin Core's names for each network, from getblockchaininfo. */
+const CORE_CHAINS: Record<Network, string[]> = {
+  [Network.MAINNET]: ["main"],
+  [Network.TESTNET]: ["test", "testnet4"],
+  [Network.SIGNET]: ["signet"],
+  [Network.REGTEST]: ["regtest"],
+};
+
+type Status = { ok: boolean; text: string } | null;
+
+function NodeSettings() {
+  const network = useSettings((s) => s.network);
+  const saved = useSettings((s) => s.node);
+  const setNode = useSettings((s) => s.setNode);
+  const config = useWallet((s) => s.config);
+  const queryClient = useQueryClient();
+
+  const [draft, setDraft] = useState<NodeConfig>(saved);
+  const [status, setStatus] = useState<Status>(null);
+  const [busy, setBusy] = useState(false);
+  const [rescan, setRescan] = useState(network !== Network.MAINNET);
+
+  useEffect(() => setDraft(saved), [saved]);
+  const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
+  const update = (patch: Partial<NodeConfig>) =>
+    setDraft((d) => ({ ...d, ...patch }));
+
+  const run = async (task: () => Promise<string>) => {
+    setBusy(true);
+    setStatus(null);
+    try {
+      setStatus({ ok: true, text: await task() });
+    } catch (error) {
+      setStatus({
+        ok: false,
+        text: error instanceof Error ? error.message : String(error),
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const test = () =>
+    run(async () => {
+      const info = await rpc<{ chain: string; blocks: number }>(
+        draft,
+        "getblockchaininfo",
+      );
+      if (!CORE_CHAINS[network].includes(info.chain)) {
+        throw new Error(
+          `The node is on "${info.chain}", but Settings are on ${NETWORK_NAMES[network]}.`,
+        );
+      }
+      const wallets = await rpc<string[]>(draft, "listwallets");
+      const loaded = wallets.includes(draft.walletName)
+        ? `Wallet "${draft.walletName}" is loaded.`
+        : `Wallet "${draft.walletName}" isn't loaded yet; use Import below.`;
+      return `Connected: ${info.chain} at block ${info.blocks.toLocaleString()}. ${loaded}`;
+    });
+
+  const importWallet = () =>
+    run(async () => {
+      if (!config) throw new Error("Import a wallet in the Bank first.");
+      await importWalletIntoNode(draft, walletDescriptors(config), { rescan });
+      setNode(draft);
+      await queryClient.invalidateQueries({ queryKey: ["wallet-sync"] });
+      return `Imported into "${draft.walletName}". ${
+        rescan ? "The node rescanned for past transactions." : ""
+      }`;
+    });
+
+  return (
+    <div style={section}>
+      <h4 style={heading}>Node connection</h4>
+      <Field label="RPC URL">
+        <input
+          style={input}
+          value={draft.url}
+          onChange={(e) => update({ url: e.target.value.trim() })}
+          placeholder="/bitcoind"
+        />
+      </Field>
+      <Field label="RPC username">
+        <input
+          style={input}
+          value={draft.username}
+          onChange={(e) => update({ username: e.target.value })}
+          autoComplete="username"
+        />
+      </Field>
+      <Field label="RPC password">
+        <input
+          style={input}
+          type="password"
+          value={draft.password}
+          onChange={(e) => update({ password: e.target.value })}
+          autoComplete="current-password"
+        />
+      </Field>
+      <Field label="Watch-only wallet name">
+        <input
+          style={input}
+          value={draft.walletName}
+          onChange={(e) => update({ walletName: e.target.value.trim() })}
+        />
+      </Field>
+
+      <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+        <Button onClick={() => setNode(draft)} disabled={!dirty || busy}>
+          Save
+        </Button>
+        <Button variant="secondary" onClick={test} disabled={busy}>
+          Test connection
+        </Button>
+        <Button
+          variant="secondary"
+          onClick={importWallet}
+          disabled={busy || !config}
+        >
+          Import wallet into node
+        </Button>
+      </div>
+      <label
+        style={{
+          display: "flex",
+          gap: "6px",
+          alignItems: "center",
+          color: "var(--osrs-text-white)",
+          fontSize: "12px",
+          marginTop: "10px",
+        }}
+      >
+        <input
+          type="checkbox"
+          checked={rescan}
+          onChange={(e) => setRescan(e.target.checked)}
+        />
+        Rescan the chain for past transactions (slow on mainnet)
+      </label>
+
+      {status && (
+        <p
+          role="status"
+          style={{
+            ...hint,
+            color: status.ok
+              ? "var(--osrs-text-green)"
+              : "var(--osrs-text-red)",
+            fontSize: "12px",
+          }}
+        >
+          {status.text}
+        </p>
+      )}
+      <p style={hint}>
+        The app reads your wallet through a watch-only descriptor wallet on the
+        node; &quot;Import wallet into node&quot; creates it. The default URL{" "}
+        <code>/bitcoind</code> goes through the dev server, which forwards to{" "}
+        <code>GSE_BITCOIND_URL</code> (default http://127.0.0.1:18443) and
+        avoids CORS errors.
+      </p>
+    </div>
+  );
+}
 
 export function Settings() {
-  const {
-    network,
-    clientType,
-    privateClientConfig,
-    setNetwork,
-    setClientType,
-    setPrivateClientConfig,
-  } = useClientStore();
-  const { clearWallet, wallet } = useWalletStore();
+  const network = useSettings((s) => s.network);
+  const backend = useSettings((s) => s.backend);
+  const target = useSettings((s) => s.confirmationTarget);
+  const { setNetwork, setBackend, setConfirmationTarget } =
+    useSettings.getState();
+  const config = useWallet((s) => s.config);
+  const [clearOpen, setClearOpen] = useState(false);
 
-  // Local state for private client form
-  const [privateUrl, setPrivateUrl] = useState(
-    privateClientConfig?.url ||
-      (network === Network.REGTEST ? "http://localhost:18443" : ""),
-  );
-  const [privateUsername, setPrivateUsername] = useState(
-    privateClientConfig?.username || "",
-  );
-  const [privatePassword, setPrivatePassword] = useState(
-    privateClientConfig?.password || "",
-  );
-  const [privateWalletName, setPrivateWalletName] = useState(
-    privateClientConfig?.walletName || "",
-  );
+  const problem = backendProblem(network, backend);
 
-  // Update form when privateClientConfig changes from store
-  useEffect(() => {
-    if (privateClientConfig) {
-      setPrivateUrl(privateClientConfig.url);
-      setPrivateUsername(privateClientConfig.username);
-      setPrivatePassword(privateClientConfig.password);
-      setPrivateWalletName(privateClientConfig.walletName || "");
-    }
-  }, [privateClientConfig]);
-
-  // Update default URL when network changes
-  useEffect(() => {
-    if (clientType === ClientType.PRIVATE && !privateUrl) {
-      const defaultPort = network === Network.REGTEST ? 18443 : 18332;
-      setPrivateUrl(`http://localhost:${defaultPort}`);
-    }
-  }, [network, clientType, privateUrl]);
-
-  const handleNetworkChange = async (newNetwork: Network) => {
-    if (network === newNetwork) return;
-
-    // Warn if wallet is loaded and network doesn't match
-    if (wallet && wallet.network !== newNetwork) {
-      const confirmed = window.confirm(
-        `Switching to ${getNetworkName(newNetwork)} will clear your current wallet (configured for ${wallet.network}). Continue?`,
-      );
-      if (!confirmed) return;
-      clearWallet();
-    }
-
-    await setNetwork(newNetwork);
-  };
-
-  const handleClientTypeChange = async (newClientType: ClientType) => {
-    if (clientType === newClientType) return;
-    await setClientType(newClientType);
-  };
-
-  const handleExportConfig = () => {
-    if (!wallet) {
-      alert("No wallet loaded to export");
-      return;
-    }
-
-    const json = JSON.stringify(wallet.config, null, 2);
-    const blob = new Blob([json], { type: "application/json" });
+  const exportConfig = () => {
+    if (!config) return;
+    const blob = new Blob([JSON.stringify(config, null, 2)], {
+      type: "application/json",
+    });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${wallet.config.name || "wallet"}-config.json`;
+    a.download = `${config.name || "wallet"}-config.json`;
     a.click();
     URL.revokeObjectURL(url);
-  };
-
-  const handleClearWallet = () => {
-    if (!wallet) {
-      alert("No wallet loaded");
-      return;
-    }
-
-    const confirmed = window.confirm(
-      `Are you sure you want to clear "${wallet.config.name || "this wallet"}"? You can re-import it later.`,
-    );
-    if (confirmed) {
-      clearWallet();
-    }
-  };
-
-  const handleSavePrivateConfig = () => {
-    if (!privateUrl.trim()) {
-      alert("Please enter a URL for your private Bitcoin node");
-      return;
-    }
-    if (!privateUsername.trim()) {
-      alert("Please enter RPC username");
-      return;
-    }
-    if (!privatePassword.trim()) {
-      alert("Please enter RPC password");
-      return;
-    }
-
-    const config: PrivateClientConfig = {
-      url: privateUrl.trim(),
-      username: privateUsername.trim(),
-      password: privatePassword.trim(),
-      walletName: privateWalletName.trim() || undefined,
-    };
-
-    setPrivateClientConfig(config);
-    alert("Private node configuration saved!");
-  };
-
-  const handleTestConnection = async () => {
-    if (
-      !privateUrl.trim() ||
-      !privateUsername.trim() ||
-      !privatePassword.trim()
-    ) {
-      alert("Please fill in all required fields first");
-      return;
-    }
-
-    alert(
-      "Connection testing will be implemented in a future update.\n\nFor now, the configuration will be saved and used when you switch to Private mode.",
-    );
   };
 
   return (
@@ -162,344 +294,68 @@ export function Settings() {
         Settings
       </h3>
 
-      {/* Network Selection */}
-      <div
-        style={{
-          padding: "16px",
-          backgroundColor: "var(--osrs-brown-dark)",
-          border: "2px solid var(--inv-slot-border)",
-          borderRadius: "4px",
-          marginBottom: "16px",
-        }}
-      >
-        <h4
-          style={{
-            color: "var(--osrs-text-yellow)",
-            fontSize: "14px",
-            marginBottom: "8px",
+      <div style={section}>
+        <h4 style={heading}>Network</h4>
+        <Choices
+          options={[
+            Network.MAINNET,
+            Network.TESTNET,
+            Network.SIGNET,
+            Network.REGTEST,
+          ]}
+          value={network}
+          onChange={(n) => {
+            setNetwork(n);
+            if (n === Network.REGTEST) setBackend("node");
           }}
-        >
-          Network
-        </h4>
-        <p
-          style={{
-            color: "var(--osrs-text-orange)",
-            fontSize: "12px",
-            marginBottom: "12px",
-          }}
-        >
-          Current: {getNetworkName(network)}
-        </p>
-        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-          <Button
-            variant={network === Network.MAINNET ? "primary" : "secondary"}
-            onClick={() => handleNetworkChange(Network.MAINNET)}
-          >
-            Mainnet
-          </Button>
-          <Button
-            variant={network === Network.TESTNET ? "primary" : "secondary"}
-            onClick={() => handleNetworkChange(Network.TESTNET)}
-          >
-            Testnet
-          </Button>
-          <Button
-            variant={network === Network.REGTEST ? "primary" : "secondary"}
-            onClick={() => handleNetworkChange(Network.REGTEST)}
-          >
-            Regtest
-          </Button>
-        </div>
-        {wallet && wallet.network !== network && (
-          <div
-            style={{
-              marginTop: "12px",
-              padding: "8px",
-              background: "rgba(255, 165, 0, 0.1)",
-              border: "2px solid #ff9900",
-              borderRadius: "4px",
-              color: "#ffcc66",
-              fontSize: "12px",
-            }}
-          >
-            ⚠️ Warning: Wallet is configured for {wallet.network}, but you've
-            selected {network}. Switch back to {wallet.network} or clear the
-            wallet.
-          </div>
+          name={(n) => NETWORK_NAMES[n]}
+        />
+        {config && config.network !== network && (
+          <p style={{ ...hint, color: "var(--osrs-text-orange)" }}>
+            The loaded wallet is on {config.network}. Switch back, or clear the
+            wallet below.
+          </p>
         )}
       </div>
 
-      {/* Blockchain Client */}
-      <div
-        style={{
-          padding: "16px",
-          backgroundColor: "var(--osrs-brown-dark)",
-          border: "2px solid var(--inv-slot-border)",
-          borderRadius: "4px",
-          marginBottom: "16px",
-        }}
-      >
-        <h4
-          style={{
-            color: "var(--osrs-text-yellow)",
-            fontSize: "14px",
-            marginBottom: "8px",
-          }}
-        >
-          Blockchain Provider
-        </h4>
-        <p
-          style={{
-            color: "var(--osrs-text-orange)",
-            fontSize: "12px",
-            marginBottom: "12px",
-          }}
-        >
-          Current: {getClientTypeName(clientType)}
-        </p>
-        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-          <Button
-            variant={
-              clientType === ClientType.MEMPOOL ? "primary" : "secondary"
-            }
-            onClick={() => handleClientTypeChange(ClientType.MEMPOOL)}
-          >
-            Mempool.space
-          </Button>
-          <Button
-            variant={
-              clientType === ClientType.BLOCKSTREAM ? "primary" : "secondary"
-            }
-            onClick={() => handleClientTypeChange(ClientType.BLOCKSTREAM)}
-          >
-            Blockstream
-          </Button>
-
-          <Button
-            variant={
-              clientType === ClientType.PRIVATE ? "primary" : "secondary"
-            }
-            onClick={() => handleClientTypeChange(ClientType.PRIVATE)}
-          >
-            Private
-          </Button>
-        </div>
+      <div style={section}>
+        <h4 style={heading}>Chain data from</h4>
+        <Choices<Backend>
+          options={["mempool", "blockstream", "node"]}
+          value={backend}
+          onChange={setBackend}
+          name={(b) => BACKEND_NAMES[b]}
+        />
+        {problem && (
+          <p style={{ ...hint, color: "var(--osrs-text-orange)" }}>{problem}</p>
+        )}
+        {backend !== "node" && (
+          <p style={hint}>
+            Public explorers learn which addresses are yours. Use your own node
+            for privacy.
+          </p>
+        )}
       </div>
 
-      {/* Private Node Configuration - Only show when Private is selected */}
-      {clientType === ClientType.PRIVATE && (
-        <div
-          style={{
-            padding: "16px",
-            backgroundColor: "var(--osrs-brown-dark)",
-            border: "2px solid var(--inv-slot-border)",
-            borderRadius: "4px",
-            marginBottom: "16px",
-          }}
-        >
-          <h4
-            style={{
-              color: "var(--osrs-text-yellow)",
-              fontSize: "14px",
-              marginBottom: "8px",
-            }}
-          >
-            Private Node Configuration
-          </h4>
-          <p
-            style={{
-              color: "#888",
-              fontSize: "11px",
-              marginBottom: "12px",
-              lineHeight: "1.4",
-            }}
-          >
-            Configure connection to your private Bitcoin Core node. Required for
-            regtest networks.
-          </p>
+      {backend === "node" && <NodeSettings />}
 
-          {/* URL Input */}
-          <div style={{ marginBottom: "12px" }}>
-            <label
-              style={{
-                display: "block",
-                color: "var(--osrs-text-orange)",
-                fontSize: "12px",
-                marginBottom: "4px",
-              }}
-            >
-              RPC URL *
-            </label>
-            <input
-              type="text"
-              value={privateUrl}
-              onChange={(e) => setPrivateUrl(e.target.value)}
-              placeholder="http://localhost:18443"
-              style={{
-                width: "100%",
-                padding: "6px 8px",
-                fontSize: "12px",
-                backgroundColor: "var(--osrs-brown-medium)",
-                color: "var(--osrs-text-white)",
-                border: "2px solid var(--inv-slot-border)",
-                borderRadius: "4px",
-                fontFamily: "inherit",
-              }}
-            />
-          </div>
+      <div style={section}>
+        <h4 style={heading}>Offer completes after</h4>
+        <Choices
+          options={CONFIRMATION_TARGETS}
+          value={target as (typeof CONFIRMATION_TARGETS)[number]}
+          onChange={setConfirmationTarget}
+          name={(n) => `${n} confirmation${n === 1 ? "" : "s"}`}
+        />
+        <p style={hint}>
+          Slots stay orange until a transaction has this many confirmations,
+          then turn green.
+        </p>
+      </div>
 
-          {/* Username Input */}
-          <div style={{ marginBottom: "12px" }}>
-            <label
-              style={{
-                display: "block",
-                color: "var(--osrs-text-orange)",
-                fontSize: "12px",
-                marginBottom: "4px",
-              }}
-            >
-              RPC Username *
-            </label>
-            <input
-              type="text"
-              value={privateUsername}
-              onChange={(e) => setPrivateUsername(e.target.value)}
-              placeholder="bitcoin_rpc_user"
-              autoComplete="username"
-              style={{
-                width: "100%",
-                padding: "6px 8px",
-                fontSize: "12px",
-                backgroundColor: "var(--osrs-brown-medium)",
-                color: "var(--osrs-text-white)",
-                border: "2px solid var(--inv-slot-border)",
-                borderRadius: "4px",
-                fontFamily: "inherit",
-              }}
-            />
-          </div>
-
-          {/* Password Input */}
-          <div style={{ marginBottom: "12px" }}>
-            <label
-              style={{
-                display: "block",
-                color: "var(--osrs-text-orange)",
-                fontSize: "12px",
-                marginBottom: "4px",
-              }}
-            >
-              RPC Password *
-            </label>
-            <input
-              type="password"
-              value={privatePassword}
-              onChange={(e) => setPrivatePassword(e.target.value)}
-              placeholder="••••••••"
-              autoComplete="current-password"
-              style={{
-                width: "100%",
-                padding: "6px 8px",
-                fontSize: "12px",
-                backgroundColor: "var(--osrs-brown-medium)",
-                color: "var(--osrs-text-white)",
-                border: "2px solid var(--inv-slot-border)",
-                borderRadius: "4px",
-                fontFamily: "inherit",
-              }}
-            />
-          </div>
-
-          {/* Wallet Name Input (Optional) */}
-          <div style={{ marginBottom: "12px" }}>
-            <label
-              style={{
-                display: "block",
-                color: "var(--osrs-text-orange)",
-                fontSize: "12px",
-                marginBottom: "4px",
-              }}
-            >
-              Wallet Name (optional)
-            </label>
-            <input
-              type="text"
-              value={privateWalletName}
-              onChange={(e) => setPrivateWalletName(e.target.value)}
-              placeholder="Leave empty for default wallet"
-              style={{
-                width: "100%",
-                padding: "6px 8px",
-                fontSize: "12px",
-                backgroundColor: "var(--osrs-brown-medium)",
-                color: "var(--osrs-text-white)",
-                border: "2px solid var(--inv-slot-border)",
-                borderRadius: "4px",
-                fontFamily: "inherit",
-              }}
-            />
-            <p
-              style={{
-                color: "#888",
-                fontSize: "10px",
-                marginTop: "4px",
-                fontStyle: "italic",
-              }}
-            >
-              For multi-wallet Bitcoin Core setups
-            </p>
-          </div>
-
-          {/* Action Buttons */}
-          <div style={{ display: "flex", gap: "8px", marginTop: "16px" }}>
-            <Button onClick={handleSavePrivateConfig}>
-              Save Configuration
-            </Button>
-            <Button variant="secondary" onClick={handleTestConnection}>
-              Test Connection
-            </Button>
-          </div>
-
-          {/* Help Text */}
-          <div
-            style={{
-              marginTop: "12px",
-              padding: "8px",
-              background: "rgba(255, 165, 0, 0.1)",
-              border: "1px solid #ff9900",
-              borderRadius: "4px",
-              color: "#ffcc66",
-              fontSize: "11px",
-              lineHeight: "1.4",
-            }}
-          >
-            <strong>⚠️ Important:</strong> Bitcoin Core does not support CORS by
-            default. You may need to run a CORS proxy (nginx or corsproxy) to
-            connect from the browser.
-          </div>
-        </div>
-      )}
-
-      {/* Wallet Management */}
-      <div
-        style={{
-          padding: "16px",
-          backgroundColor: "var(--osrs-brown-dark)",
-          border: "2px solid var(--inv-slot-border)",
-          borderRadius: "4px",
-          marginBottom: "16px",
-        }}
-      >
-        <h4
-          style={{
-            color: "var(--osrs-text-yellow)",
-            fontSize: "14px",
-            marginBottom: "8px",
-          }}
-        >
-          Wallet
-        </h4>
-        {wallet ? (
+      <div style={section}>
+        <h4 style={heading}>Wallet</h4>
+        {config ? (
           <>
             <p
               style={{
@@ -508,39 +364,43 @@ export function Settings() {
                 marginBottom: "12px",
               }}
             >
-              Loaded: <strong>{wallet.config.name || "Unnamed Wallet"}</strong>
+              Loaded: <strong>{config.name || "Unnamed Wallet"}</strong>
             </p>
             <div style={{ display: "flex", gap: "8px" }}>
-              <Button onClick={handleExportConfig}>Export Config</Button>
-              <Button variant="danger" onClick={handleClearWallet}>
-                Clear Wallet
+              <Button onClick={exportConfig}>Export config</Button>
+              <Button variant="danger" onClick={() => setClearOpen(true)}>
+                Clear wallet
               </Button>
             </div>
           </>
         ) : (
-          <p style={{ color: "#888", fontSize: "12px" }}>
-            No wallet loaded. Go to Bank to import a wallet.
+          <p style={{ color: "var(--osrs-text-gray)", fontSize: "12px" }}>
+            No wallet loaded. Import one from the Bank.
           </p>
         )}
       </div>
 
-      {/* About */}
-      <div
-        style={{
-          padding: "16px",
-          backgroundColor: "var(--osrs-brown-dark)",
-          border: "2px solid var(--inv-slot-border)",
-          borderRadius: "4px",
-          textAlign: "center",
-        }}
-      >
+      <div style={{ ...section, textAlign: "center" }}>
         <p style={{ color: "var(--osrs-text-white)", fontSize: "12px" }}>
-          Grand Satoshi Exchange v0.1.0
+          Grand Satoshi Exchange
         </p>
-        <p style={{ color: "#888", fontSize: "10px", marginTop: "4px" }}>
-          Bitcoin Multisig Wallet Manager
+        <p style={{ ...hint, marginTop: "4px" }}>
+          A multisig wallet built on Caravan
         </p>
       </div>
+
+      <ConfirmDialog
+        isOpen={clearOpen}
+        onClose={() => setClearOpen(false)}
+        onConfirm={() => {
+          useWallet.getState().clearWallet();
+          useExchange.getState().reset();
+          setClearOpen(false);
+        }}
+        title="Clear wallet"
+        message="Clear this wallet and its open offers from the app? Your coins stay on-chain, and you can import the config again later."
+        confirmVariant="danger"
+      />
     </div>
   );
 }

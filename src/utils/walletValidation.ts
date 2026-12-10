@@ -34,7 +34,7 @@ const QuorumSchema = z
 /**
  * Address type schema
  */
-const AddressTypeSchema = z.enum(["P2SH", "P2WSH", "P2SH-P2WSH", "P2TR"]);
+const AddressTypeSchema = z.enum(["P2SH", "P2WSH", "P2SH-P2WSH"]);
 
 /**
  * Network schema

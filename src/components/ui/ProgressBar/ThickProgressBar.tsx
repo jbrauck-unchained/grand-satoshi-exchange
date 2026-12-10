@@ -1,100 +1,94 @@
 /**
- * Grand Satoshi Exchange - Thick Progress Bar
- *
- * OSRS-style thick progress bar component with gold (partial) and green (complete) states
+ * Grand Exchange offer bar: orange while an offer is in progress, green
+ * when it completes, red when it was aborted. An animated bar has a light
+ * sweeping across it to show it's waiting on the network.
  */
 
 export interface ThickProgressBarProps {
-  /** Current progress value (0-max) */
-  current: number;
-  /** Maximum value */
+  value: number;
   max: number;
-  /** Height in pixels (default: 20) */
-  height?: number;
-  /** Color variant - gold for partial, green for complete */
-  variant?: "gold" | "green";
-  /** Optional label to display inside/above bar */
+  tone: "pending" | "complete" | "aborted";
+  animated?: boolean;
   label?: string;
+  height?: number;
 }
 
-export function ThickProgressBar({
-  current,
-  max,
-  height = 20,
-  variant = "gold",
-  label,
-}: ThickProgressBarProps) {
-  const percentage = max > 0 ? Math.min((current / max) * 100, 100) : 0;
-  const isComplete = current >= max;
+const FILL = {
+  pending: "var(--ge-progress-pending)",
+  complete: "var(--ge-progress-fill)",
+  aborted: "var(--ge-progress-aborted)",
+};
 
-  // Auto-select color based on completion if variant is gold
-  const barColor =
-    variant === "gold" && isComplete
-      ? "var(--osrs-green)"
-      : variant === "gold"
-        ? "var(--osrs-gold)"
-        : "var(--osrs-green)";
+/** Keep a sliver of colour on a bar that has started but not moved yet. */
+const MIN_ANIMATED_PERCENT = 6;
+
+export function ThickProgressBar({
+  value,
+  max,
+  tone,
+  animated = false,
+  label,
+  height = 18,
+}: ThickProgressBarProps) {
+  let percent = max > 0 ? Math.min((value / max) * 100, 100) : 0;
+  if (animated) percent = Math.max(percent, MIN_ANIMATED_PERCENT);
 
   return (
     <div style={{ width: "100%" }}>
-      {label && (
-        <div
-          style={{
-            color: "var(--osrs-text-white)",
-            fontSize: "11px",
-            marginBottom: "4px",
-            textAlign: "center",
-          }}
-        >
-          {label}
-        </div>
-      )}
       <div
+        role="progressbar"
+        aria-valuenow={value}
+        aria-valuemin={0}
+        aria-valuemax={max}
+        aria-label={label}
         style={{
           width: "100%",
           height: `${height}px`,
-          backgroundColor: "var(--osrs-brown-dark)",
+          backgroundColor: "var(--ge-progress-bg)",
           border: "2px solid var(--inv-slot-border)",
           borderRadius: "2px",
           position: "relative",
           overflow: "hidden",
         }}
       >
-        {/* Progress fill */}
         <div
           style={{
             position: "absolute",
-            left: 0,
-            top: 0,
-            height: "100%",
-            width: `${percentage}%`,
-            backgroundColor: barColor,
-            transition: "width 0.3s ease-out, background-color 0.3s ease-out",
-            boxShadow: "inset 0 -2px 4px rgba(0, 0, 0, 0.3)",
+            inset: 0,
+            width: `${percent}%`,
+            backgroundColor: FILL[tone],
+            transition: "width 0.6s ease-out, background-color 0.4s ease-out",
+            boxShadow: "inset 0 -3px 0 rgba(0, 0, 0, 0.3)",
           }}
         />
-
-        {/* Inner text */}
+        {animated && (
+          <div
+            className="ge-shimmer"
+            style={{
+              position: "absolute",
+              top: 0,
+              bottom: 0,
+              width: "40%",
+              background:
+                "linear-gradient(90deg, transparent, rgba(255, 200, 80, 0.45), transparent)",
+              animation: "geShimmer 1.6s linear infinite",
+            }}
+          />
+        )}
+      </div>
+      {label && (
         <div
           style={{
-            position: "absolute",
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
             color: "var(--osrs-text-white)",
             fontSize: "11px",
-            fontWeight: "bold",
-            textShadow: "1px 1px 1px rgba(0, 0, 0, 0.8)",
-            zIndex: 1,
+            marginTop: "4px",
+            textAlign: "center",
+            textShadow: "1px 1px 0 #000",
           }}
         >
-          {current}/{max}
+          {label}
         </div>
-      </div>
+      )}
     </div>
   );
 }

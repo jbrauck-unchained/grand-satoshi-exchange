@@ -118,3 +118,26 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Grand Exchange in-progress shimmer: a light band sweeping across the bar */
+@keyframes geShimmer {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ge-shimmer {
+    display: none;
+  }
+}
+
+/* Empty Grand Exchange slot: highlight on hover like the in-game button */
+.ge-empty-slot:hover,
+.ge-empty-slot:focus-visible {
+  background-color: var(--osrs-brown-medium) !important;
+  border-color: var(--osrs-gold) !important;
+}

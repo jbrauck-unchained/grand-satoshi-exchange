@@ -6,6 +6,8 @@
   --osrs-brown-medium: #5d5349; /* Window backgrounds */
   --osrs-brown-light: #8b7355; /* Highlights */
 
+  --font-runescape: "Press Start 2P", "Courier New", monospace;
+
   /* Text Colors */
   --osrs-text-yellow: #ffff00; /* Primary text */
   --osrs-text-white: #ffffff; /* Headers */
@@ -13,17 +15,22 @@
   --osrs-text-green: #00ff00; /* Success/positive */
   --osrs-text-red: #ff0000; /* Errors/negative */
   --osrs-text-cyan: #00ffff; /* Links/interactive */
+  --osrs-text-gray: #9f9f9f; /* Secondary labels */
 
   /* Gold Colors (Bitcoin!) */
   --osrs-gold-dark: #8b6914; /* Coin shadow */
   --osrs-gold-medium: #c9a227; /* Coin base */
   --osrs-gold-light: #ffd700; /* Coin highlight */
+  --osrs-gold: var(--osrs-gold-medium);
+  --osrs-green: var(--ge-progress-fill);
 
   /* GE Specific */
   --ge-slot-empty: #494034; /* Empty offer slot */
   --ge-slot-active: #5d5349; /* Active offer */
   --ge-progress-bg: #2d2822; /* Progress bar bg */
-  --ge-progress-fill: #00b300; /* Progress bar fill */
+  --ge-progress-fill: #00b300; /* Progress bar fill (complete) */
+  --ge-progress-pending: #d88020; /* Offer in progress */
+  --ge-progress-aborted: #8f0000; /* Offer aborted */
 
   /* Inventory */
   --inv-slot-bg: #3e3529; /* Slot background */

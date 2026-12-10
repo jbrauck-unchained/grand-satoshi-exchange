@@ -1,92 +1,68 @@
 /**
- * Grand Satoshi Exchange - Bank View
- *
- * Displays wallet UTXOs in an OSRS-style inventory grid.
+ * The bank: the wallet's coins as an OSRS inventory.
  */
 
-import { useState } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import { Button } from "../components/ui/Button";
 import { GoldAmount, Tooltip } from "../components/ui/Display";
-import { InventoryGrid, InventorySlot, ItemStack } from "../components/ui/Grid";
+import { CoinInventory, outpoint } from "../components/ui/Grid";
 import { ImportWalletModal } from "../components/modals/ImportWalletModal";
 import { ReceiveModal } from "../components/modals/ReceiveModal";
 import { CreateOfferModal } from "../components/exchange/CreateOfferModal";
-import {
-  useWalletStore,
-  useHasWallet,
-  useUTXOs,
-  useBalance,
-} from "@/stores/walletStore";
+import { reservedOutpoints } from "@/lib/activity";
+import type { Utxo } from "@/lib/types";
 import { useWalletSync } from "@/hooks/useWalletSync";
+import { useExchange } from "@/stores/exchangeStore";
+import { balanceOf, useWallet } from "@/stores/walletStore";
+
+const panel: CSSProperties = {
+  marginBottom: "16px",
+  padding: "16px",
+  backgroundColor: "var(--osrs-brown-dark)",
+  borderRadius: "4px",
+  border: "2px solid var(--inv-slot-border)",
+};
+
+function timeAgo(ms: number) {
+  const seconds = Math.round((Date.now() - ms) / 1000);
+  if (seconds < 60) return "just now";
+  const minutes = Math.round(seconds / 60);
+  return minutes < 60 ? `${minutes}m ago` : `${Math.round(minutes / 60)}h ago`;
+}
 
 export function Bank() {
-  const [selectedUTXOs, setSelectedUTXOs] = useState<Set<string>>(new Set());
-  const [showImportModal, setShowImportModal] = useState(false);
-  const [showReceiveModal, setShowReceiveModal] = useState(false);
-  const [showCreateOfferModal, setShowCreateOfferModal] = useState(false);
+  const config = useWallet((s) => s.config);
+  const snapshot = useWallet((s) => s.snapshot);
+  const offers = useExchange((s) => s.offers);
+  const { isSyncing, error, refresh } = useWalletSync();
 
-  // Wallet state
-  const hasWallet = useHasWallet();
-  const utxos = useUTXOs();
-  const totalBalance = useBalance();
-  const wallet = useWalletStore((state) => state.wallet);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [importOpen, setImportOpen] = useState(false);
+  const [receiveOpen, setReceiveOpen] = useState(false);
+  const [sendOpen, setSendOpen] = useState(false);
 
-  // Sync hook
-  const { isSyncing, sync } = useWalletSync();
+  const coins = snapshot?.utxos ?? [];
+  const reserved = useMemo(() => reservedOutpoints(offers), [offers]);
+  const balance = balanceOf(snapshot);
+  const pending = coins
+    .filter((u) => u.confirmations === 0)
+    .reduce((s, u) => s + u.valueSats, 0);
+  const selectedSats = coins
+    .filter((u) => selected.has(outpoint(u)))
+    .reduce((s, u) => s + u.valueSats, 0);
 
-  // Toggle UTXO selection (using txid:vout as unique ID)
-  const toggleUTXO = (txid: string, vout: number) => {
-    const utxoId = `${txid}:${vout}`;
-    const newSelected = new Set(selectedUTXOs);
-    if (newSelected.has(utxoId)) {
-      newSelected.delete(utxoId);
-    } else {
-      newSelected.add(utxoId);
-    }
-    setSelectedUTXOs(newSelected);
+  const toggle = (coin: Utxo) => {
+    const next = new Set(selected);
+    const id = outpoint(coin);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setSelected(next);
   };
 
-  // Calculate selected balance
-  const selectedBalance = utxos
-    .filter((utxo) => selectedUTXOs.has(`${utxo.txid}:${utxo.vout}`))
-    .reduce((sum, utxo) => sum + (utxo.value || 0), 0);
-
-  // Create 28 slots (7x4 grid like OSRS)
-  const slots = Array.from({ length: 28 }, (_, i) => {
-    const utxo = utxos[i];
-    const utxoId = utxo ? `${utxo.txid}:${utxo.vout}` : "";
-    const isSelected = utxo ? selectedUTXOs.has(utxoId) : false;
-
-    return (
-      <InventorySlot
-        key={i}
-        selected={isSelected}
-        onClick={utxo ? () => toggleUTXO(utxo.txid, utxo.vout) : undefined}
-      >
-        {utxo && utxo.value !== undefined && !isNaN(utxo.value) && (
-          <Tooltip
-            content={`${utxo.value.toLocaleString()} sats${utxo.confirmed ? " (confirmed)" : " (unconfirmed)"}`}
-          >
-            <ItemStack icon="" quantity={utxo.value} isUTXO={true} />
-          </Tooltip>
-        )}
-      </InventorySlot>
-    );
-  });
-
-  // No wallet loaded state
-  if (!hasWallet) {
+  if (!config) {
     return (
       <div style={{ padding: "20px" }}>
-        <div
-          style={{
-            padding: "40px",
-            textAlign: "center",
-            backgroundColor: "var(--osrs-brown-dark)",
-            borderRadius: "4px",
-            border: "2px solid var(--inv-slot-border)",
-          }}
-        >
+        <div style={{ ...panel, padding: "40px", textAlign: "center" }}>
           <h2
             style={{
               color: "var(--osrs-text-yellow)",
@@ -103,16 +79,15 @@ export function Bank() {
               fontSize: "14px",
             }}
           >
-            Import a MultisigWalletConfig JSON file to get started.
+            Import a Caravan wallet config (JSON) to open your bank.
           </p>
-          <Button variant="primary" onClick={() => setShowImportModal(true)}>
+          <Button variant="primary" onClick={() => setImportOpen(true)}>
             Import Wallet
           </Button>
         </div>
-
         <ImportWalletModal
-          isOpen={showImportModal}
-          onClose={() => setShowImportModal(false)}
+          isOpen={importOpen}
+          onClose={() => setImportOpen(false)}
         />
       </div>
     );
@@ -120,66 +95,62 @@ export function Bank() {
 
   return (
     <div style={{ padding: "20px" }}>
-      {/* Wallet Info Header */}
       <div
         style={{
-          marginBottom: "16px",
-          padding: "16px",
-          backgroundColor: "var(--osrs-brown-dark)",
-          borderRadius: "4px",
-          border: "2px solid var(--inv-slot-border)",
+          ...panel,
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          gap: "12px",
+          flexWrap: "wrap",
         }}
       >
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-          }}
-        >
-          <div>
-            <h3
-              style={{
-                color: "var(--osrs-text-yellow)",
-                marginBottom: "4px",
-                fontSize: "16px",
-              }}
-            >
-              {wallet?.config.name || "Unnamed Wallet"}
-            </h3>
-            <div style={{ color: "var(--osrs-text-orange)", fontSize: "12px" }}>
-              {wallet?.config.addressType} •{" "}
-              {wallet?.config.quorum.requiredSigners}-of-
-              {wallet?.config.quorum.totalSigners ||
-                wallet?.config.extendedPublicKeys.length}{" "}
-              • {wallet?.network}
-            </div>
+        <div>
+          <h3
+            style={{
+              color: "var(--osrs-text-yellow)",
+              marginBottom: "4px",
+              fontSize: "16px",
+            }}
+          >
+            {config.name || "Unnamed Wallet"}
+          </h3>
+          <div style={{ color: "var(--osrs-text-orange)", fontSize: "12px" }}>
+            {config.addressType} &middot; {config.quorum.requiredSigners}-of-
+            {config.quorum.totalSigners ??
+              config.extendedPublicKeys.length}{" "}
+            &middot; {config.network}
           </div>
-          <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-            {isSyncing && (
-              <span
-                style={{ color: "var(--osrs-text-orange)", fontSize: "12px" }}
-              >
-                Syncing...
-              </span>
-            )}
-            <Button onClick={sync} disabled={isSyncing}>
-              {isSyncing ? "Syncing..." : "Refresh"}
-            </Button>
-          </div>
+        </div>
+        <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+          <span style={{ color: "var(--osrs-text-gray)", fontSize: "11px" }}>
+            {isSyncing
+              ? "Syncing..."
+              : snapshot
+                ? `Synced ${timeAgo(snapshot.syncedAt)} · block ${snapshot.tipHeight.toLocaleString()}`
+                : ""}
+          </span>
+          <Button onClick={refresh} disabled={isSyncing}>
+            Refresh
+          </Button>
         </div>
       </div>
 
-      {/* Total Balance */}
-      <div
-        style={{
-          marginBottom: "16px",
-          padding: "16px",
-          backgroundColor: "var(--osrs-brown-dark)",
-          borderRadius: "4px",
-          border: "2px solid var(--inv-slot-border)",
-        }}
-      >
+      {error && (
+        <div
+          role="alert"
+          style={{
+            ...panel,
+            border: "2px solid var(--osrs-text-red)",
+            color: "var(--osrs-text-red)",
+            fontSize: "12px",
+          }}
+        >
+          Sync failed: {error}
+        </div>
+      )}
+
+      <div style={panel}>
         <h3
           style={{
             color: "var(--osrs-text-yellow)",
@@ -189,9 +160,19 @@ export function Bank() {
         >
           Total Balance
         </h3>
-        <GoldAmount sats={totalBalance} showBtc size="large" />
-
-        {selectedUTXOs.size > 0 && (
+        <GoldAmount sats={balance} showBtc size="large" />
+        {pending > 0 && (
+          <div
+            style={{
+              color: "var(--osrs-text-orange)",
+              fontSize: "12px",
+              marginTop: "6px",
+            }}
+          >
+            {pending.toLocaleString()} sats still unconfirmed
+          </div>
+        )}
+        {selected.size > 0 && (
           <div
             style={{
               marginTop: "12px",
@@ -206,113 +187,66 @@ export function Bank() {
                 marginBottom: "4px",
               }}
             >
-              Selected: {selectedUTXOs.size} UTXO
-              {selectedUTXOs.size !== 1 ? "s" : ""}
+              Selected: {selected.size} coin{selected.size === 1 ? "" : "s"}
             </div>
-            <GoldAmount sats={selectedBalance} showBtc size="normal" />
+            <GoldAmount sats={selectedSats} showBtc />
           </div>
         )}
       </div>
 
-      {/* Inventory Grid */}
-      <InventoryGrid title="UTXOs (Inventory)" itemCount={utxos.length}>
-        {slots}
-      </InventoryGrid>
+      <CoinInventory
+        title="Bank"
+        coins={coins}
+        selected={selected}
+        reserved={reserved}
+        onToggle={toggle}
+      />
 
-      {/* Action Buttons */}
       <div
         style={{
           display: "flex",
           gap: "12px",
           marginTop: "16px",
           justifyContent: "center",
+          flexWrap: "wrap",
         }}
       >
-        <Tooltip content="Send selected UTXOs to an address">
+        <Tooltip content="Send the selected coins, or pick none to let the exchange choose">
           <Button
             variant="primary"
-            disabled={selectedUTXOs.size === 0}
-            onClick={() => setShowCreateOfferModal(true)}
+            disabled={coins.length === 0}
+            onClick={() => setSendOpen(true)}
           >
-            Send ({selectedUTXOs.size} selected)
+            {selected.size > 0 ? `Send (${selected.size} selected)` : "Send"}
           </Button>
         </Tooltip>
-        <Tooltip content="Generate a receiving address">
-          <Button variant="secondary" onClick={() => setShowReceiveModal(true)}>
+        <Tooltip content="Show your next receiving address">
+          <Button variant="secondary" onClick={() => setReceiveOpen(true)}>
             Receive
-          </Button>
-        </Tooltip>
-        <Tooltip content="Clear wallet and import a new one">
-          <Button
-            variant="danger"
-            onClick={() => {
-              useWalletStore.getState().clearWallet();
-              setSelectedUTXOs(new Set());
-            }}
-          >
-            Clear Wallet
           </Button>
         </Tooltip>
       </div>
 
-      {/* Empty state hint */}
-      {utxos.length === 0 && !isSyncing && (
-        <div
-          style={{
-            marginTop: "24px",
-            padding: "16px",
-            textAlign: "center",
-            backgroundColor: "var(--osrs-brown-dark)",
-            borderRadius: "4px",
-            border: "2px solid var(--inv-slot-border)",
-          }}
-        >
+      {coins.length === 0 && snapshot && !isSyncing && (
+        <div style={{ ...panel, marginTop: "24px", textAlign: "center" }}>
           <p style={{ color: "var(--osrs-text-white)", fontSize: "14px" }}>
-            No UTXOs found. Send some bitcoin to your wallet addresses to get
-            started!
+            Your bank is empty. Use Receive to get an address and send some
+            coins in.
           </p>
         </div>
       )}
-
-      {/* Instructions */}
-      {utxos.length > 0 && (
-        <div
-          style={{
-            marginTop: "24px",
-            padding: "12px",
-            backgroundColor: "var(--osrs-brown-dark)",
-            borderRadius: "4px",
-            border: "2px solid var(--inv-slot-border)",
-          }}
-        >
-          <p
-            style={{
-              color: "var(--osrs-text-white)",
-              fontSize: "12px",
-              lineHeight: "1.5",
-            }}
-          >
-            💡 <strong>Tip:</strong> Click on coin stacks to select UTXOs for
-            spending. Selected UTXOs will have a green checkmark. Different coin
-            stack sizes represent different satoshi amounts!
-          </p>
-        </div>
-      )}
-
-      <ImportWalletModal
-        isOpen={showImportModal}
-        onClose={() => setShowImportModal(false)}
-      />
 
       <ReceiveModal
-        isOpen={showReceiveModal}
-        onClose={() => setShowReceiveModal(false)}
+        isOpen={receiveOpen}
+        onClose={() => setReceiveOpen(false)}
       />
-
       <CreateOfferModal
-        isOpen={showCreateOfferModal}
-        onClose={() => setShowCreateOfferModal(false)}
-        preSelectedUtxos={selectedUTXOs}
+        isOpen={sendOpen}
+        onClose={() => {
+          setSendOpen(false);
+          setSelected(new Set());
+        }}
+        preSelected={selected}
       />
     </div>
   );

@@ -1,34 +1,34 @@
 /**
- * Grand Satoshi Exchange - Offer Complete Modal
- *
- * Celebration modal shown when a transaction is successfully broadcast.
+ * Shown when a sell offer is broadcast. Its slot then tracks the
+ * transaction until it confirms.
  */
 
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
 import { GoldAmount } from "../ui/Display/GoldAmount";
-import { getExplorerUrl } from "@/utils/broadcast";
+import type { Network } from "@caravan/bitcoin";
+import { explorerTxUrl } from "@/lib/explorer";
 
 export interface OfferCompleteModalProps {
   isOpen: boolean;
   onClose: () => void;
   txid: string;
-  amount: bigint;
+  amountSats: number;
   destination: string;
-  fee: bigint;
-  network: string;
+  feeSats: number;
+  network: Network;
 }
 
 export function OfferCompleteModal({
   isOpen,
   onClose,
   txid,
-  amount,
+  amountSats,
   destination,
-  fee,
+  feeSats,
   network,
 }: OfferCompleteModalProps) {
-  const explorerUrl = getExplorerUrl(txid, network);
+  const explorerUrl = explorerTxUrl(network, txid);
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="">
@@ -43,7 +43,7 @@ export function OfferCompleteModal({
             animation: "celebrate 0.5s ease-in-out",
           }}
         >
-          ✨ OFFER COMPLETE! ✨
+          ✨ OFFER PLACED! ✨
         </div>
 
         {/* Transaction Summary */}
@@ -65,7 +65,7 @@ export function OfferCompleteModal({
             >
               Sent
             </div>
-            <GoldAmount sats={Number(amount)} showBtc size="large" />
+            <GoldAmount sats={amountSats} showBtc size="large" />
           </div>
 
           <div style={{ marginBottom: "12px" }}>
@@ -101,7 +101,7 @@ export function OfferCompleteModal({
               Fee
             </div>
             <div style={{ color: "var(--osrs-text-white)", fontSize: "12px" }}>
-              {Number(fee).toLocaleString()} sats
+              {feeSats.toLocaleString()} sats
             </div>
           </div>
 
@@ -128,21 +128,22 @@ export function OfferCompleteModal({
           </div>
         </div>
 
-        {/* Explorer Link */}
-        <div style={{ marginBottom: "20px" }}>
-          <a
-            href={explorerUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            style={{
-              color: "var(--osrs-text-cyan)",
-              fontSize: "14px",
-              textDecoration: "underline",
-            }}
-          >
-            View on Block Explorer →
-          </a>
-        </div>
+        {explorerUrl && (
+          <div style={{ marginBottom: "20px" }}>
+            <a
+              href={explorerUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{
+                color: "var(--osrs-text-cyan)",
+                fontSize: "14px",
+                textDecoration: "underline",
+              }}
+            >
+              View on Block Explorer →
+            </a>
+          </div>
+        )}
 
         {/* Success Message */}
         <div
@@ -160,14 +161,14 @@ export function OfferCompleteModal({
               lineHeight: "1.6",
             }}
           >
-            Your transaction has been broadcast to the network! It may take a
-            few minutes to appear in the mempool and get confirmed in a block.
+            Your transaction is in the mempool. Its slot glows orange while it
+            waits for a block and turns green once it confirms.
           </p>
         </div>
 
         {/* Close Button */}
         <Button variant="primary" onClick={onClose}>
-          Collect Coins
+          Back to the Exchange
         </Button>
       </div>
     </Modal>

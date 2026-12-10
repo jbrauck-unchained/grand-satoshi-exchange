@@ -1,121 +1,83 @@
 # Grand Satoshi Exchange
 
-> Bitcoin Multisig Wallet Manager with Old School RuneScape Grand Exchange UI
+> A Bitcoin multisig wallet with an Old School RuneScape Grand Exchange UI
 
-A new application in the Caravan monorepo that provides Bitcoin multisig wallet management through an interface that captures the essence and feel of Old School RuneScape's Grand Exchange.
+Import a Caravan wallet config and your coins show up in the bank as coin
+stacks. Payments are Grand Exchange offers: receiving is a buy offer, sending
+is a sell offer. A slot glows orange while its transaction waits in the
+mempool, fills as confirmations arrive, and turns green once it reaches the
+target you set (1, 3 or 6 confirmations). Collect a green slot to clear it.
 
-## Features (Planned)
+## Features
 
-- **OSRS-Authentic UI**: Pixel-perfect Grand Exchange interface recreation
-- **Multisig Wallet Management**: Load and manage Bitcoin multisig wallets
-- **UTXO Display**: View your bitcoin UTXOs as items in an inventory grid
-- **Transaction Creation**: Create send transactions through a GE-style offer flow
-- **Hardware Wallet Support**: Sign with Ledger and Trezor devices
-- **Broadcasting**: Broadcast transactions to the Bitcoin network
+- **Bank**: every UTXO as an inventory item, with the balance and what's
+  still unconfirmed
+- **Buy offers (receive)**: the next unused address with a scannable QR code
+- **Sell offers (send)**: pick coins or let the exchange choose, set an amount
+  (or MAX) and a fee rate; dust-sized change goes to the fee
+- **Signing**: Ledger (Device Management Kit over WebHID; the wallet policy is
+  registered on first use and remembered) and Trezor
+- **Eight GE slots** with orange → green progress, chat-box messages, and
+  aborted (red) offers when a broadcast never reaches the mempool
+- **History** of everything that touched the wallet
+- **Backends**: mempool.space, Blockstream, or your own Bitcoin Core node
 
 ## Development
 
-### Prerequisites
-
-- Node.js >=20.18.0 <21.0.0
-- npm >=10.5.0
-
-### Getting Started
-
-From the monorepo root:
+Requires Node.js 24 or newer. From the monorepo root:
 
 ```bash
-# Install dependencies
 npm install
-
-# Start development server
+npx turbo run build --filter='grand-satoshi-exchange^...'   # workspace packages
 npm run dev --workspace=grand-satoshi-exchange
-
-# Or using turbo
-npx turbo run dev --filter=grand-satoshi-exchange
 ```
 
-### Build
+### Using your own node (and regtest)
+
+The app reads the wallet through a watch-only descriptor wallet on Bitcoin
+Core. In Settings, choose **My Bitcoin node**, enter the RPC credentials, and
+click **Import wallet into node**.
+
+Bitcoin Core doesn't send CORS headers, so the dev server proxies the default
+node URL, `/bitcoind`, to `GSE_BITCOIND_URL` (default `http://127.0.0.1:18443`):
 
 ```bash
-# Build for production
-npm run build --workspace=grand-satoshi-exchange
+docker run -d --name gse-regtest -p 127.0.0.1:18443:18443 lncm/bitcoind:v27.0 \
+  -regtest -server -rpcbind=0.0.0.0 -rpcallowip=0.0.0.0/0 \
+  -rpcuser=gse -rpcpassword=gsepass -fallbackfee=0.0002
 
-# Or using turbo
-npx turbo run build --filter=grand-satoshi-exchange
+GSE_BITCOIND_URL=http://127.0.0.1:18443 npm run dev --workspace=grand-satoshi-exchange
 ```
 
-### Testing
+### Tests
 
 ```bash
-# Run tests
 npm run test --workspace=grand-satoshi-exchange
-
-# Run tests in watch mode
-npm run test:watch --workspace=grand-satoshi-exchange
 ```
 
-### Linting
+The regtest round trip (receive, confirm, 2-of-3 spend, broadcast) runs only
+against a node:
 
 ```bash
-npm run lint --workspace=grand-satoshi-exchange
+cd apps/grand-satoshi-exchange
+GSE_REGTEST_RPC=http://gse:gsepass@127.0.0.1:18443 npx vitest run regtest
 ```
 
-## Technology Stack
-
-- **React 18** - UI framework
-- **TypeScript** - Type safety
-- **Vite** - Build tool and dev server
-- **Zustand** - State management
-- **React Query** - Server state management
-- **React Router** - Client-side routing
-- **Zod** - Runtime validation
-
-### Caravan Packages
-
-- `@caravan/bitcoin` - Core Bitcoin utilities
-- `@caravan/multisig` - Multisig wallet configuration
-- `@caravan/wallets` - Hardware wallet interactions
-- `@caravan/psbt` - PSBT creation and signing
-- `@caravan/clients` - Blockchain API clients
-
-## Project Structure
+## How it fits together
 
 ```
-apps/grand-satoshi-exchange/
-├── public/
-│   └── assets/
-│       ├── sprites/           # Pixel art spritesheets
-│       └── fonts/             # OSRS-style bitmap fonts
-├── src/
-│   ├── components/
-│   │   ├── ui/               # Base OSRS UI components
-│   │   ├── wallet/           # Wallet-specific components
-│   │   ├── exchange/         # GE-specific components
-│   │   └── hardware/         # Hardware wallet UI
-│   ├── hooks/                # Custom React hooks
-│   ├── stores/               # Zustand stores
-│   ├── utils/                # Utility functions
-│   ├── types/                # TypeScript types
-│   ├── styles/               # Global CSS
-│   ├── routes/               # Route components
-│   ├── App.tsx               # Main app component
-│   └── main.tsx              # Entry point
-├── index.html
-├── package.json
-├── tsconfig.json
-├── vite.config.ts
-└── README.md
+src/
+├── lib/              # Framework-free wallet logic, unit tested
+│   ├── derivation.ts # Addresses, multisig scripts, Core descriptors
+│   ├── chain.ts      # Esplora and Bitcoin Core sources behind one interface
+│   ├── sync.ts       # Gap-limit address scan and wallet snapshot
+│   ├── spend.ts      # Coin selection, fees, PSBT build, finalize
+│   └── activity.ts   # Grand Exchange slot model (orange/green/red)
+├── stores/           # Zustand: settings, wallet + snapshot, offers/slots
+├── hooks/            # Sync polling, fee rates, hardware signing
+├── components/       # OSRS UI kit, exchange slots, modals
+└── routes/           # Bank, Exchange, History, Settings
 ```
-
-## Documentation
-
-For detailed planning and implementation docs, see:
-
-- `.opencode/plans/grand-satoshi-exchange-overview.md` - Project vision
-- `.opencode/plans/grand-satoshi-exchange-architecture.md` - Technical architecture
-- `.opencode/plans/grand-satoshi-exchange-ui-design.md` - UI design specs
-- `.opencode/plans/grand-satoshi-exchange-tasks.md` - Implementation tasks
 
 ## License
 

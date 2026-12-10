@@ -8,8 +8,9 @@ import { useState } from "react";
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
 import { LoadingOverlay } from "../ui/LoadingSpinner";
-import { useWalletStore } from "@/stores/walletStore";
-import { useClientStore } from "@/stores/clientStore";
+import { useExchange } from "@/stores/exchangeStore";
+import { useSettings } from "@/stores/settingsStore";
+import { useWallet } from "@/stores/walletStore";
 import {
   validateWalletConfig,
   validateWalletConfigDetails,
@@ -30,8 +31,7 @@ export function ImportWalletModal({ isOpen, onClose }: ImportWalletModalProps) {
     useState<ValidatedWalletConfig | null>(null);
   const [isImporting, setIsImporting] = useState(false);
 
-  const { loadWallet } = useWalletStore();
-  const network = useClientStore((state) => state.network);
+  const network = useSettings((state) => state.network);
 
   // Reset state when modal opens/closes
   const handleClose = () => {
@@ -105,7 +105,8 @@ export function ImportWalletModal({ isOpen, onClose }: ImportWalletModalProps) {
 
     setIsImporting(true);
     try {
-      await loadWallet(validatedConfig, network);
+      useExchange.getState().reset();
+      useWallet.getState().importWallet(validatedConfig);
       handleClose();
     } catch (error) {
       setValidationError(
