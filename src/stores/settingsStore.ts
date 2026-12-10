@@ -4,12 +4,13 @@ import { Network } from "@caravan/bitcoin";
 import type { NodeConfig } from "@/lib/chain";
 
 /** Where the app reads the chain from. */
-export type Backend = "mempool" | "blockstream" | "node";
+export type Backend = "mempool" | "blockstream" | "node" | "shrincsnet";
 
 export const BACKEND_NAMES: Record<Backend, string> = {
   mempool: "Mempool.space",
   blockstream: "Blockstream",
   node: "My Bitcoin node",
+  shrincsnet: "SHRINCSNET explorer",
 };
 
 export const NETWORK_NAMES: Record<Network, string> = {
@@ -27,6 +28,9 @@ export const CONFIRMATION_TARGETS = [1, 3, 6] as const;
  * Returns why a combination won't work, or null if it will.
  */
 export function backendProblem(network: Network, backend: Backend) {
+  if (backend === "shrincsnet" && network !== Network.SIGNET) {
+    return "SHRINCSNET is a signet: choose Signet, or the SHRINCSNET button.";
+  }
   if (backend !== "node" && network === Network.REGTEST) {
     return "Regtest needs your own node: public explorers can't see it.";
   }
@@ -74,3 +78,10 @@ export const useSettings = create<SettingsState>()(
     { name: "gse-settings", version: 1 },
   ),
 );
+
+/** On SHRINCSNET, the post-quantum signet, through its explorer. */
+export const isShrincsnet = (network: Network, backend: Backend) =>
+  network === Network.SIGNET && backend === "shrincsnet";
+
+export const useIsShrincsnet = () =>
+  useSettings((s) => isShrincsnet(s.network, s.backend));

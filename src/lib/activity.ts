@@ -26,6 +26,13 @@ export interface Offer {
   changeAddress?: string;
   /** Outpoints this offer spends, as `txid:vout`. */
   inputs: string[];
+  /** For a P2MR vault: the leaf the offer spends through. */
+  p2mr?: { leafIndex: number };
+  /**
+   * Keys of the spend path that have signed. Set when signatures don't come
+   * one per entry of `signed`, as with pasted P2MR PSBTs.
+   */
+  signatureCount?: number;
   /** Set once broadcast; from then on the slot follows the transaction. */
   txid?: string;
   broadcastAt?: number;
@@ -195,7 +202,7 @@ export function buildSlots({
       });
       return;
     }
-    const signatures = Object.keys(offer.signed).length;
+    const signatures = offer.signatureCount ?? Object.keys(offer.signed).length;
     slots.push({
       kind: "offer",
       key: offer.id,

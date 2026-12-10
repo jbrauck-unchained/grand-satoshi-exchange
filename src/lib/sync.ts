@@ -91,3 +91,27 @@ export const firstUnused = (
   branch: Branch,
 ): AddressState | undefined =>
   addresses.find((a) => a.branch === branch && !a.used);
+
+/** Sync a wallet with a single address, like a P2MR vault. */
+export async function syncSingleAddress(
+  address: string,
+  source: ChainSource,
+): Promise<WalletSnapshot> {
+  source.startSync?.();
+  const tipHeight = await source.tipHeight();
+  const used = (await source.usedAddresses([address])).has(address);
+  const { utxos, transactions } = await source.walletState(
+    used ? [address] : [],
+    new Set([address]),
+    tipHeight,
+  );
+  return {
+    tipHeight,
+    addresses: [{ address, branch: RECEIVE, index: 0, used }],
+    utxos: utxos.sort(
+      (a, b) => b.valueSats - a.valueSats || a.txid.localeCompare(b.txid),
+    ),
+    transactions: transactions.sort(byNewestFirst),
+    syncedAt: Date.now(),
+  };
+}

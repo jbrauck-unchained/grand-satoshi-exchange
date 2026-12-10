@@ -23,6 +23,7 @@
     "@caravan/multisig": "*",
     "@caravan/psbt": "*",
     "@caravan/wallets": "*",
+    "@noble/hashes": "^1.8.0",
     "@tanstack/react-query": "^5.17.0",
     "bignumber.js": "^9.1.2",
     "bitcoinjs-lib-v6": "npm:bitcoinjs-lib@^6.1.5",
@@ -36,6 +37,8 @@
   "devDependencies": {
     "@caravan/eslint-config": "*",
     "@caravan/typescript-config": "*",
+    "@noble/curves": "^1.9.0",
+    "@scure/bip32": "^1.7.0",
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^14.3.1",
     "@types/react": "^18.2.0",

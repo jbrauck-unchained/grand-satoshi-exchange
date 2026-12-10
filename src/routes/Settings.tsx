@@ -7,14 +7,21 @@ import { Network } from "@caravan/bitcoin";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "../components/ui/Button";
 import { ConfirmDialog } from "../components/ui/Modal";
-import { importWalletIntoNode, rpc, type NodeConfig } from "@/lib/chain";
+import {
+  branchDescriptors,
+  importWalletIntoNode,
+  rpc,
+  type NodeConfig,
+} from "@/lib/chain";
 import { walletDescriptors } from "@/lib/derivation";
+import { isP2mrConfig, vaultAddress } from "@/lib/p2mr/wallet";
 import { useExchange } from "@/stores/exchangeStore";
 import {
   BACKEND_NAMES,
   CONFIRMATION_TARGETS,
   NETWORK_NAMES,
   backendProblem,
+  isShrincsnet,
   useSettings,
   type Backend,
 } from "@/stores/settingsStore";
@@ -156,7 +163,10 @@ function NodeSettings() {
   const importWallet = () =>
     run(async () => {
       if (!config) throw new Error("Import a wallet in the Bank first.");
-      await importWalletIntoNode(draft, walletDescriptors(config), { rescan });
+      const descriptors = isP2mrConfig(config)
+        ? [{ desc: `addr(${vaultAddress(config)})`, internal: false }]
+        : branchDescriptors(walletDescriptors(config));
+      await importWalletIntoNode(draft, descriptors, { rescan });
       setNode(draft);
       await queryClient.invalidateQueries({ queryKey: ["wallet-sync"] });
       return `Imported into "${draft.walletName}". ${
@@ -307,9 +317,27 @@ export function Settings() {
           onChange={(n) => {
             setNetwork(n);
             if (n === Network.REGTEST) setBackend("node");
+            if (n !== Network.SIGNET && backend === "shrincsnet") {
+              setBackend("mempool");
+            }
           }}
           name={(n) => NETWORK_NAMES[n]}
         />
+        <div style={{ marginTop: "10px" }}>
+          <Button
+            variant={isShrincsnet(network, backend) ? "primary" : "secondary"}
+            onClick={() => {
+              setNetwork(Network.SIGNET);
+              setBackend("shrincsnet");
+            }}
+          >
+            SHRINCSNET (post-quantum signet)
+          </Button>
+          <p style={hint}>
+            A public signet running the P2MR + SHRINCS/P-521 prototype soft
+            fork. Its coins are worthless; the rules may still change.
+          </p>
+        </div>
         {config && config.network !== network && (
           <p style={{ ...hint, color: "var(--osrs-text-orange)" }}>
             The loaded wallet is on {config.network}. Switch back, or clear the
@@ -321,7 +349,11 @@ export function Settings() {
       <div style={section}>
         <h4 style={heading}>Chain data from</h4>
         <Choices<Backend>
-          options={["mempool", "blockstream", "node"]}
+          options={
+            network === Network.SIGNET
+              ? ["mempool", "shrincsnet", "node"]
+              : ["mempool", "blockstream", "node"]
+          }
           value={backend}
           onChange={setBackend}
           name={(b) => BACKEND_NAMES[b]}

@@ -7,7 +7,8 @@ import { QRCodeSVG } from "qrcode.react";
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
 import { RECEIVE } from "@/lib/derivation";
-import { useSnapshot } from "@/stores/walletStore";
+import { isP2mrConfig, vaultAddress } from "@/lib/p2mr/wallet";
+import { useSnapshot, useWalletConfig } from "@/stores/walletStore";
 import styles from "./ReceiveModal.module.css";
 
 interface ReceiveModalProps {
@@ -17,6 +18,9 @@ interface ReceiveModalProps {
 
 export function ReceiveModal({ isOpen, onClose }: ReceiveModalProps) {
   const snapshot = useSnapshot();
+  const config = useWalletConfig();
+  // A P2MR vault has a single address, used or not.
+  const vault = isP2mrConfig(config) ? vaultAddress(config) : null;
   const [copied, setCopied] = useState(false);
   // Which unused address to show; "Next address" steps through them.
   const [skip, setSkip] = useState(0);
@@ -29,7 +33,9 @@ export function ReceiveModal({ isOpen, onClose }: ReceiveModalProps) {
     (a) => a.branch === RECEIVE,
   );
   const unused = receiving.filter((a) => !a.used);
-  const shown = unused[Math.min(skip, unused.length - 1)];
+  const shown = vault
+    ? { address: vault, index: 0 }
+    : unused[Math.min(skip, unused.length - 1)];
 
   const handleCopy = async () => {
     if (!shown) return;
@@ -92,23 +98,34 @@ export function ReceiveModal({ isOpen, onClose }: ReceiveModalProps) {
           </div>
         </div>
 
-        <div className={styles.details}>
-          <div className={styles.detailRow}>
-            <span className={styles.detailLabel}>Address:</span>
-            <span className={styles.detailValue}>Receive #{shown.index}</span>
+        {vault ? (
+          <div className={styles.info}>
+            A P2MR vault has one address: its SHRINCS and P-521 keys can&apos;t
+            be derived from an xpub, so every payment lands here.
           </div>
-        </div>
+        ) : (
+          <>
+            <div className={styles.details}>
+              <div className={styles.detailRow}>
+                <span className={styles.detailLabel}>Address:</span>
+                <span className={styles.detailValue}>
+                  Receive #{shown.index}
+                </span>
+              </div>
+            </div>
 
-        <div className={styles.stats}>
-          <div className={styles.statItem}>
-            <span className={styles.statValue}>{usedCount}</span>
-            <span className={styles.statLabel}>Used</span>
-          </div>
-          <div className={styles.statItem}>
-            <span className={styles.statValue}>{unused.length}</span>
-            <span className={styles.statLabel}>Unused (gap window)</span>
-          </div>
-        </div>
+            <div className={styles.stats}>
+              <div className={styles.statItem}>
+                <span className={styles.statValue}>{usedCount}</span>
+                <span className={styles.statLabel}>Used</span>
+              </div>
+              <div className={styles.statItem}>
+                <span className={styles.statValue}>{unused.length}</span>
+                <span className={styles.statLabel}>Unused (gap window)</span>
+              </div>
+            </div>
+          </>
+        )}
 
         <div className={styles.info}>
           💡 Payments to this address show up on the Exchange as a buy offer:
@@ -116,13 +133,15 @@ export function ReceiveModal({ isOpen, onClose }: ReceiveModalProps) {
         </div>
 
         <div className={styles.actions}>
-          <Button
-            onClick={() => setSkip((s) => s + 1)}
-            variant="secondary"
-            disabled={skip >= unused.length - 1}
-          >
-            Next address
-          </Button>
+          {!vault && (
+            <Button
+              onClick={() => setSkip((s) => s + 1)}
+              variant="secondary"
+              disabled={skip >= unused.length - 1}
+            >
+              Next address
+            </Button>
+          )}
           <Button onClick={onClose} variant="primary">
             Done
           </Button>

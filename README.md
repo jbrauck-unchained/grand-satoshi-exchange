@@ -63,6 +63,48 @@ cd apps/grand-satoshi-exchange
 GSE_REGTEST_RPC=http://gse:gsepass@127.0.0.1:18443 npx vitest run regtest
 ```
 
+## Quantum vaults on SHRINCSNET (experimental)
+
+[SHRINCSNET](https://shrincsnet.com) is a public signet running a prototype
+post-quantum soft fork: Pay-to-Merkle-Root outputs (P2MR, witness v2, `tb1z…`)
+whose leaves check SHRINCS (hash-based, leaf version 0xc2) or P-521 Schnorr
+(0xc4) signatures, plus a Tripwire that disables the P-521 leaves if anyone
+proves P-521 broken. Its coins are worthless and its rules are unreviewed and
+may change.
+
+- **Settings → SHRINCSNET** points the app at its explorer. The dev server
+  proxies `/shrincsnet/api` and `/shrincsnet/faucet` (no CORS there); override
+  the targets with `GSE_SHRINCSNET_EXPLORER` / `GSE_SHRINCSNET_FAUCET`.
+- **Bank → Quantum vault** imports an `mr()` descriptor (the form BDK and the
+  SHRINCSNET web wallet print, or a Ledger wallet policy with `@i` keys) or
+  forges one: cosigners' SHRINCS / P-521 / secp256k1 keys, then leaves such as
+  `multi_mr(2, …)` of either leaf version. The preview draws the script tree,
+  the address, and what each leaf costs to spend.
+- A vault has **one address**: SHRINCS and P-521 keys can't be derived from an
+  xpub. Payments to it become GE slots like any other.
+- **Faucet** solves SHRINCSNET's proof-of-work in the browser and claims 0.1 sBTC.
+- **Selling** asks which leaf to spend through. Post-quantum spends are big
+  (≈ 1,700 vB with a stateless SHRINCS signature, ≈ 370 vB stateful); fees
+  assume stateless, which is never too low.
+- **Signing** is a PSBT handoff for now: copy or download the offer's PSBT, sign
+  it with a signer that knows the `p2mr` PSBT fields (the Ledger prototype's
+  client, shrincsnet's BDK), and paste or upload the result. Signing from a
+  Ledger running shrincsnet/app-bitcoin-dev's `p2mr-prototype` app is next.
+
+The P2MR code (`src/lib/p2mr/`) ports the Ledger prototype client's `p2mr.py`
+and is checked against shrincsnet/bitcoin-dev's consensus test vectors
+(`src/lib/p2mr/__fixtures__/`): leaf scripts, control blocks, Merkle root,
+signature messages, witnesses, and the signed transactions byte for byte.
+`scripts/gen_p2mr_vectors.py` produces signed multisig spends with SHRINCSNET's
+own reference signers, for more vectors:
+
+```bash
+python3 -I scripts/gen_p2mr_vectors.py \
+  <bitcoin-dev checkout>/test/functional \
+  <app-bitcoin-dev checkout>/bitcoin_client/ledger_bitcoin \
+  p2mr_gse_vectors.json
+```
+
 ## How it fits together
 
 ```
@@ -72,10 +114,12 @@ src/
 │   ├── chain.ts      # Esplora and Bitcoin Core sources behind one interface
 │   ├── sync.ts       # Gap-limit address scan and wallet snapshot
 │   ├── spend.ts      # Coin selection, fees, PSBT build, finalize
-│   └── activity.ts   # Grand Exchange slot model (orange/green/red)
+│   ├── activity.ts   # Grand Exchange slot model (orange/green/red)
+│   ├── shrincsnet.ts # SHRINCSNET endpoints, Tripwire, faucet
+│   └── p2mr/         # P2MR policies, tree, sighash, PSBT fields, sizes
 ├── stores/           # Zustand: settings, wallet + snapshot, offers/slots
 ├── hooks/            # Sync polling, fee rates, hardware signing
-├── components/       # OSRS UI kit, exchange slots, modals
+├── components/       # OSRS UI kit, exchange slots, modals, quantum vaults
 └── routes/           # Bank, Exchange, History, Settings
 ```
 

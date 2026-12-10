@@ -9,13 +9,19 @@ import { randomBytes } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { txState } from "./activity";
 import {
+  branchDescriptors,
   importWalletIntoNode,
   nodeChainSource,
   rpc,
   type NodeConfig,
 } from "./chain";
 import { CHANGE, RECEIVE, walletDescriptors } from "./derivation";
-import { buildPsbt, finalizeTransaction, planSpend } from "./spend";
+import {
+  buildPsbt,
+  finalizeTransaction,
+  multisigFeeEstimator,
+  planSpend,
+} from "./spend";
 import { firstUnused, syncWallet } from "./sync";
 import { makeTestWallet, signAs } from "./testWallet";
 
@@ -53,9 +59,13 @@ suite("regtest round trip", () => {
       rpc<string[]>(miner, "generatetoaddress", [n, minerAddress]);
     if ((await minerRpc<number>("getbalance")) < 1) await mine(101);
 
-    await importWalletIntoNode(node, walletDescriptors(config), {
-      rescan: true,
-    });
+    await importWalletIntoNode(
+      node,
+      branchDescriptors(walletDescriptors(config)),
+      {
+        rescan: true,
+      },
+    );
     const source = nodeChainSource(node);
 
     const empty = await syncWallet(config, source);
@@ -92,7 +102,7 @@ suite("regtest round trip", () => {
     // Sell 300k sats back to the miner, signed by two cosigners.
     const rates = await source.feeRates();
     expect(rates.standard).toBeGreaterThanOrEqual(1);
-    const plan = planSpend(config, {
+    const plan = planSpend(multisigFeeEstimator(config), {
       coins: funded.utxos,
       useAll: false,
       destination: minerAddress,

@@ -142,6 +142,14 @@ export function classifyEsploraTx(
 const ESPLORA_PAGE = 25;
 const MAX_HISTORY_PAGES = 40;
 
+export interface EsploraTransport {
+  get<T>(path: string): Promise<T>;
+  /** POST a text body; resolves to the response text. */
+  post(path: string, body: string): Promise<string>;
+  /** Blockstream serves /fee-estimates; mempool serves /v1/fees/recommended. */
+  fees: "blockstream" | "mempool";
+}
+
 export function publicChainSource(
   network: Network,
   provider: PublicBitcoinProvider,
@@ -151,7 +159,54 @@ export function publicChainSource(
     provider,
     network,
   });
-  const get = <T>(path: string): Promise<T> => client.Get(path);
+  return esploraChainSource({
+    get: (path) => client.Get(path),
+    post: async (path, body) => {
+      try {
+        return String(await client.Post(path, body));
+      } catch (error: any) {
+        // The client throws the response body, often a bare string.
+        throw new Error(typeof error === "string" ? error : error?.message);
+      }
+    },
+    fees:
+      provider === PublicBitcoinProvider.BLOCKSTREAM
+        ? "blockstream"
+        : "mempool",
+  });
+}
+
+/** An Esplora/mempool API at `baseUrl`, called with fetch. */
+export function fetchEsploraTransport(baseUrl: string): EsploraTransport {
+  const request = async (path: string, init?: RequestInit) => {
+    const response = await fetch(`${baseUrl}${path}`, init);
+    const text = await response.text();
+    if (!response.ok) {
+      throw new Error(text.trim() || `HTTP ${response.status} for ${path}`);
+    }
+    return text;
+  };
+  return {
+    get: async (path) => {
+      const text = await request(path);
+      try {
+        return JSON.parse(text);
+      } catch {
+        return text as any;
+      }
+    },
+    post: (path, body) =>
+      request(path, {
+        method: "POST",
+        body,
+        headers: { "Content-Type": "text/plain" },
+      }),
+    fees: "mempool",
+  };
+}
+
+export function esploraChainSource(transport: EsploraTransport): ChainSource {
+  const get = <T>(path: string): Promise<T> => transport.get<T>(path);
 
   // An address' history only changes when its transaction counts do, so
   // remember what each address looked like and refetch only on change.
@@ -238,11 +293,11 @@ export function publicChainSource(
     transactionHex: (txid) => get(`/tx/${txid}/hex`),
 
     async broadcast(hex) {
-      return String(await client.Post("/tx", hex)).trim();
+      return (await transport.post("/tx", hex)).trim();
     },
 
     async feeRates() {
-      if (provider === PublicBitcoinProvider.BLOCKSTREAM) {
+      if (transport.fees === "blockstream") {
         const fees: Record<string, number> = await get("/fee-estimates");
         return {
           fast: atLeastOne(fees["1"]),
@@ -512,9 +567,24 @@ export function nodeChainSource(node: NodeConfig): ChainSource {
  * the node scans the whole chain for past transactions, which can take a
  * long time on mainnet.
  */
+export interface NodeDescriptor {
+  desc: string;
+  /** Change branch. */
+  internal: boolean;
+}
+
+/** The descriptors of an xpub wallet's receive and change branches. */
+export const branchDescriptors = (d: {
+  receive: string;
+  change: string;
+}): NodeDescriptor[] => [
+  { desc: d.receive, internal: false },
+  { desc: d.change, internal: true },
+];
+
 export async function importWalletIntoNode(
   node: NodeConfig,
-  descriptors: { receive: string; change: string },
+  descriptors: NodeDescriptor[],
   { rescan }: { rescan: boolean },
 ): Promise<void> {
   const loaded = await rpc<string[]>(node, "listwallets");
@@ -539,16 +609,16 @@ export async function importWalletIntoNode(
       .descriptor;
 
   const requests = await Promise.all(
-    [
-      { desc: descriptors.receive, internal: false },
-      { desc: descriptors.change, internal: true },
-    ].map(async ({ desc, internal }) => ({
-      desc: await withChecksum(desc),
-      internal,
-      active: true,
-      range: [0, 1000],
-      timestamp: rescan ? 0 : "now",
-    })),
+    descriptors.map(async ({ desc, internal }) => {
+      // Only ranged descriptors (xpub/*) take a range and can be active;
+      // a single address, like a P2MR vault's addr(), takes neither.
+      const ranged = desc.includes("*");
+      return {
+        desc: await withChecksum(desc),
+        ...(ranged ? { internal, active: true, range: [0, 1000] } : {}),
+        timestamp: rescan ? 0 : "now",
+      };
+    }),
   );
 
   const results = await rpc<

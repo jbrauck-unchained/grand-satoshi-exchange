@@ -1,20 +1,26 @@
 import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
-import type { MultisigWalletConfig } from "@caravan/multisig";
-import { syncWallet } from "@/lib/sync";
+import { syncSingleAddress, syncWallet } from "@/lib/sync";
+import {
+  isP2mrConfig,
+  vaultAddress,
+  type WalletConfig,
+} from "@/lib/p2mr/wallet";
 import { useExchange } from "@/stores/exchangeStore";
 import { useSettings } from "@/stores/settingsStore";
 import { useWallet } from "@/stores/walletStore";
 import { useChainSource } from "./useChainSource";
 
-const walletKey = (config: MultisigWalletConfig | null) =>
-  config
-    ? [
-        config.addressType,
-        config.quorum.requiredSigners,
-        ...config.extendedPublicKeys.map((k) => k.xpub),
-      ].join("|")
-    : null;
+const walletKey = (config: WalletConfig | null) =>
+  isP2mrConfig(config)
+    ? [config.descriptorTemplate, ...config.keysInfo].join("|")
+    : config
+      ? [
+          config.addressType,
+          config.quorum.requiredSigners,
+          ...config.extendedPublicKeys.map((k) => k.xpub),
+        ].join("|")
+      : null;
 
 /**
  * Keep the wallet in sync with the chain. Polls faster while anything is
@@ -46,7 +52,13 @@ export function useWalletSync({ owner = false } = {}) {
   const query = useQuery({
     queryKey: ["wallet-sync", key, walletKey(config)],
     queryFn: () =>
-      syncWallet(config!, source!, useWallet.getState().snapshot?.addresses),
+      isP2mrConfig(config)
+        ? syncSingleAddress(vaultAddress(config), source!)
+        : syncWallet(
+            config!,
+            source!,
+            useWallet.getState().snapshot?.addresses,
+          ),
     enabled: !!config && !!source && !problem,
     refetchInterval: busy || unconfirmed ? fast : slow,
     refetchIntervalInBackground: true,

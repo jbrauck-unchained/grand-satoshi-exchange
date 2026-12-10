@@ -1,5 +1,6 @@
 import { InputHTMLAttributes, useState, useEffect } from "react";
-import { validateAddress, Network } from "@caravan/bitcoin";
+import type { Network } from "@caravan/bitcoin";
+import { addressProblem } from "@/lib/addressCheck";
 import styles from "./Input.module.css";
 
 interface AddressInputProps
@@ -28,17 +29,7 @@ export function AddressInput({
   useEffect(() => {
     // Only validate if touched and value is not empty
     if (touched && value && validateOnBlur) {
-      try {
-        const validationResult = validateAddress(value, network);
-        // validateAddress returns "" for valid, or error message for invalid
-        if (validationResult !== "") {
-          setError(validationResult);
-        } else {
-          setError("");
-        }
-      } catch (err) {
-        setError("Invalid Bitcoin address");
-      }
+      setError(addressProblem(value, network) ?? "");
     } else if (!value && touched) {
       setError("");
     }

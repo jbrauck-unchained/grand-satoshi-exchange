@@ -33,6 +33,7 @@ function when(tx: WalletTx) {
 export function History() {
   const snapshot = useSnapshot();
   const network = useSettings((s) => s.network);
+  const backend = useSettings((s) => s.backend);
   const transactions = snapshot?.transactions ?? [];
 
   return (
@@ -57,7 +58,7 @@ export function History() {
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
           {transactions.map((tx) => {
-            const url = explorerTxUrl(network, tx.txid);
+            const url = explorerTxUrl(network, tx.txid, backend);
             const { text, color } = LABEL[tx.direction];
             return (
               <div key={tx.txid} style={card}>

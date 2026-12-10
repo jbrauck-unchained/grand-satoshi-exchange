@@ -9,6 +9,14 @@ import { CoinInventory, outpoint } from "../components/ui/Grid";
 import { ImportWalletModal } from "../components/modals/ImportWalletModal";
 import { ReceiveModal } from "../components/modals/ReceiveModal";
 import { CreateOfferModal } from "../components/exchange/CreateOfferModal";
+import {
+  FaucetButton,
+  TripwireBadge,
+  useTripwire,
+} from "../components/vault/Shrincsnet";
+import { VaultDetails } from "../components/vault/VaultDetails";
+import { VaultForgeModal } from "../components/vault/VaultForgeModal";
+import { isP2mrConfig, vaultAddress, walletSummary } from "@/lib/p2mr/wallet";
 import { reservedOutpoints } from "@/lib/activity";
 import type { Utxo } from "@/lib/types";
 import { useWalletSync } from "@/hooks/useWalletSync";
@@ -38,6 +46,8 @@ export function Bank() {
 
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [importOpen, setImportOpen] = useState(false);
+  const [vaultOpen, setVaultOpen] = useState(false);
+  const tripwire = useTripwire();
   const [receiveOpen, setReceiveOpen] = useState(false);
   const [sendOpen, setSendOpen] = useState(false);
 
@@ -79,15 +89,27 @@ export function Bank() {
               fontSize: "14px",
             }}
           >
-            Import a Caravan wallet config (JSON) to open your bank.
+            Import a Caravan wallet config (JSON), or open a post-quantum P2MR
+            vault on SHRINCSNET.
           </p>
-          <Button variant="primary" onClick={() => setImportOpen(true)}>
-            Import Wallet
-          </Button>
+          <div
+            style={{ display: "flex", gap: "8px", justifyContent: "center" }}
+          >
+            <Button variant="primary" onClick={() => setImportOpen(true)}>
+              Import Wallet
+            </Button>
+            <Button variant="secondary" onClick={() => setVaultOpen(true)}>
+              Quantum vault
+            </Button>
+          </div>
         </div>
         <ImportWalletModal
           isOpen={importOpen}
           onClose={() => setImportOpen(false)}
+        />
+        <VaultForgeModal
+          isOpen={vaultOpen}
+          onClose={() => setVaultOpen(false)}
         />
       </div>
     );
@@ -116,10 +138,7 @@ export function Bank() {
             {config.name || "Unnamed Wallet"}
           </h3>
           <div style={{ color: "var(--osrs-text-orange)", fontSize: "12px" }}>
-            {config.addressType} &middot; {config.quorum.requiredSigners}-of-
-            {config.quorum.totalSigners ??
-              config.extendedPublicKeys.length}{" "}
-            &middot; {config.network}
+            {walletSummary(config)}
           </div>
         </div>
         <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
@@ -193,6 +212,46 @@ export function Bank() {
           </div>
         )}
       </div>
+
+      {isP2mrConfig(config) && (
+        <div style={panel}>
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: "8px",
+              flexWrap: "wrap",
+              marginBottom: "10px",
+            }}
+          >
+            <h3 style={{ color: "var(--osrs-text-yellow)", fontSize: "14px" }}>
+              Quantum vault on SHRINCSNET
+            </h3>
+            <TripwireBadge />
+          </div>
+          <div style={{ marginBottom: "10px", maxWidth: "260px" }}>
+            <FaucetButton
+              address={vaultAddress(config)}
+              onClaimed={() => refresh()}
+            />
+          </div>
+          <details>
+            <summary
+              style={{
+                color: "var(--osrs-text-yellow)",
+                fontSize: "12px",
+                cursor: "pointer",
+              }}
+            >
+              Script tree
+            </summary>
+            <div style={{ marginTop: "8px" }}>
+              <VaultDetails config={config} tripped={tripwire.data?.tripped} />
+            </div>
+          </details>
+        </div>
+      )}
 
       <CoinInventory
         title="Bank"

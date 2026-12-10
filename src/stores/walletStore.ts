@@ -1,13 +1,13 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import type { MultisigWalletConfig } from "@caravan/multisig";
 import type { WalletSnapshot } from "@/lib/types";
+import { isP2mrConfig, type WalletConfig } from "@/lib/p2mr/wallet";
 
 interface WalletState {
-  config: MultisigWalletConfig | null;
+  config: WalletConfig | null;
   /** The latest sync. Kept across reloads so the bank opens instantly. */
   snapshot: WalletSnapshot | null;
-  importWallet: (config: MultisigWalletConfig) => void;
+  importWallet: (config: WalletConfig) => void;
   clearWallet: () => void;
   setSnapshot: (snapshot: WalletSnapshot) => void;
   /**
@@ -27,7 +27,7 @@ export const useWallet = create<WalletState>()(
       setSnapshot: (snapshot) => set({ snapshot }),
       rememberLedgerHmac: (xfp, policyHmac) =>
         set(({ config }) =>
-          config
+          config && !isP2mrConfig(config)
             ? {
                 config: {
                   ...config,

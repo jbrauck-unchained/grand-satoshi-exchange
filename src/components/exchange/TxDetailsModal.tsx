@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import type { Network } from "@caravan/bitcoin";
 import { explorerTxUrl } from "@/lib/explorer";
+import { useSettings } from "@/stores/settingsStore";
 import type { WalletTx } from "@/lib/types";
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
@@ -33,8 +34,9 @@ export function TxDetailsModal({
   network: Network;
   onClose: () => void;
 }) {
+  const backend = useSettings((s) => s.backend);
   if (!tx) return null;
-  const url = explorerTxUrl(network, tx.txid);
+  const url = explorerTxUrl(network, tx.txid, backend);
   return (
     <Modal isOpen onClose={onClose} title="Offer details">
       <div style={{ display: "grid", gap: "12px" }}>

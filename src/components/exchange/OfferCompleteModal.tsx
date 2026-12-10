@@ -8,6 +8,7 @@ import { Button } from "../ui/Button";
 import { GoldAmount } from "../ui/Display/GoldAmount";
 import type { Network } from "@caravan/bitcoin";
 import { explorerTxUrl } from "@/lib/explorer";
+import { useSettings } from "@/stores/settingsStore";
 
 export interface OfferCompleteModalProps {
   isOpen: boolean;
@@ -28,7 +29,8 @@ export function OfferCompleteModal({
   feeSats,
   network,
 }: OfferCompleteModalProps) {
-  const explorerUrl = explorerTxUrl(network, txid);
+  const backend = useSettings((s) => s.backend);
+  const explorerUrl = explorerTxUrl(network, txid, backend);
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="">

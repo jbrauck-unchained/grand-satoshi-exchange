@@ -16,6 +16,7 @@ import {
   countSignatures,
   estimateFee,
   finalizeTransaction,
+  multisigFeeEstimator,
   planSpend,
   type SpendRequest,
 } from "./spend";
@@ -92,7 +93,7 @@ describe("planSpend", () => {
   };
 
   it("returns change when it's worth an output", () => {
-    const plan = planSpend(config, {
+    const plan = planSpend(multisigFeeEstimator(config), {
       ...base,
       coins: [coin("aa".repeat(32), 100_000)],
       amountSats: 40_000,
@@ -104,7 +105,7 @@ describe("planSpend", () => {
 
   it("gives dust change to the fee instead", () => {
     const fee = estimateFee(config, 1, 1, 2);
-    const plan = planSpend(config, {
+    const plan = planSpend(multisigFeeEstimator(config), {
       ...base,
       coins: [coin("aa".repeat(32), 50_000)],
       amountSats: 50_000 - fee - 100,
@@ -118,7 +119,11 @@ describe("planSpend", () => {
       coin("aa".repeat(32), 30_000),
       coin("bb".repeat(32), 20_000),
     ];
-    const plan = planSpend(config, { ...base, coins, amountSats: "max" });
+    const plan = planSpend(multisigFeeEstimator(config), {
+      ...base,
+      coins,
+      amountSats: "max",
+    });
     expect(plan.inputs).toHaveLength(2);
     expect(plan.changeSats).toBe(0);
     expect(plan.amountSats).toBe(50_000 - estimateFee(config, 2, 1, 2));
@@ -130,7 +135,11 @@ describe("planSpend", () => {
       coin("02".repeat(32), 20_000),
       coin("03".repeat(32), 90_000),
     ];
-    const plan = planSpend(config, { ...base, coins, amountSats: 50_000 });
+    const plan = planSpend(multisigFeeEstimator(config), {
+      ...base,
+      coins,
+      amountSats: 50_000,
+    });
     expect(plan.inputs.map((c) => c.txid)).toEqual(["03".repeat(32)]);
   });
 
@@ -139,7 +148,7 @@ describe("planSpend", () => {
       coin("02".repeat(32), 20_000),
       coin("03".repeat(32), 90_000),
     ];
-    const plan = planSpend(config, {
+    const plan = planSpend(multisigFeeEstimator(config), {
       ...base,
       coins,
       useAll: true,
@@ -150,7 +159,7 @@ describe("planSpend", () => {
 
   it("refuses when the coins can't cover the amount and fee", () => {
     expect(() =>
-      planSpend(config, {
+      planSpend(multisigFeeEstimator(config), {
         ...base,
         coins: [coin("aa".repeat(32), 10_000)],
         amountSats: 9_900,
@@ -162,7 +171,7 @@ describe("planSpend", () => {
 describe("PSBT round trip", () => {
   it("builds, signs with 2 of 3 keys, and finalizes a valid transaction", async () => {
     const funding = fundingTx(100_000);
-    const plan = planSpend(config, {
+    const plan = planSpend(multisigFeeEstimator(config), {
       coins: [coin(funding.getId(), 100_000)],
       useAll: false,
       destination: elsewhere,
@@ -209,7 +218,7 @@ describe("PSBT round trip", () => {
 
   it("refuses to finalize with too few signatures", async () => {
     const funding = fundingTx(100_000);
-    const plan = planSpend(config, {
+    const plan = planSpend(multisigFeeEstimator(config), {
       coins: [coin(funding.getId(), 100_000)],
       useAll: false,
       destination: elsewhere,

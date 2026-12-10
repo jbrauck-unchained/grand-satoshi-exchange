@@ -18,6 +18,12 @@ interface ExchangeState {
 
   addOffer: (offer: Offer) => void;
   addSignature: (offerId: string, xfp: string, signedPsbt: string) => void;
+  /** Store a signed copy of a P2MR offer and the signature count it brings. */
+  addP2mrSignatures: (
+    offerId: string,
+    signedPsbt: string,
+    signatureCount: number,
+  ) => void;
   markBroadcast: (offerId: string, txid: string) => void;
   removeOffer: (offerId: string) => void;
   collect: (txid: string) => void;
@@ -45,6 +51,22 @@ export const useExchange = create<ExchangeState>()(
           offers: s.offers.map((o) =>
             o.id === offerId
               ? { ...o, signed: { ...o.signed, [xfp]: signedPsbt } }
+              : o,
+          ),
+        })),
+
+      addP2mrSignatures: (offerId, signedPsbt, signatureCount) =>
+        set((s) => ({
+          offers: s.offers.map((o) =>
+            o.id === offerId
+              ? {
+                  ...o,
+                  signed: {
+                    ...o.signed,
+                    [`psbt-${Object.keys(o.signed).length + 1}`]: signedPsbt,
+                  },
+                  signatureCount,
+                }
               : o,
           ),
         })),

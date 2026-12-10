@@ -11,6 +11,8 @@ import type { Offer } from "@/lib/activity";
 import { useSigner, type Device } from "@/hooks/useSigner";
 import { useExchange } from "@/stores/exchangeStore";
 import { useWallet, useWalletConfig } from "@/stores/walletStore";
+import { isP2mrConfig } from "@/lib/p2mr/wallet";
+import { P2mrSigningPanel } from "../vault/P2mrSigning";
 
 export interface SigningModalProps {
   /** The offer to sign; the modal is open while this is set. */
@@ -49,6 +51,13 @@ export function SigningModal({ offer, onClose }: SigningModalProps) {
   }, [offer, reset]);
 
   if (!offer || !config) return null;
+  if (isP2mrConfig(config)) {
+    return (
+      <Modal isOpen onClose={onClose} title="Sign P2MR offer">
+        <P2mrSigningPanel offer={offer} config={config} onClose={onClose} />
+      </Modal>
+    );
+  }
 
   const remaining = config.extendedPublicKeys.filter(
     (k) => !(k.xfp in offer.signed),

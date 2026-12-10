@@ -64,6 +64,18 @@ export function estimateFee(
   return Number(fee);
 }
 
+/** Fee in sats for a spend of `numInputs` coins to `numOutputs` outputs. */
+export type FeeEstimator = (
+  numInputs: number,
+  numOutputs: number,
+  feeRate: number,
+) => number;
+
+export const multisigFeeEstimator =
+  (config: MultisigWalletConfig): FeeEstimator =>
+  (numInputs, numOutputs, feeRate) =>
+    estimateFee(config, numInputs, numOutputs, feeRate);
+
 const total = (coins: Utxo[]) => coins.reduce((s, c) => s + c.valueSats, 0);
 
 /**
@@ -71,7 +83,7 @@ const total = (coins: Utxo[]) => coins.reduce((s, c) => s + c.valueSats, 0);
  * either return change or, if the change would be dust, let it go to fees.
  */
 function settle(
-  config: MultisigWalletConfig,
+  estimate: FeeEstimator,
   inputs: Utxo[],
   request: SpendRequest,
 ): SpendPlan | null {
@@ -79,7 +91,7 @@ function settle(
   const available = total(inputs);
 
   if (request.amountSats === "max") {
-    const feeSats = estimateFee(config, inputs.length, 1, feeRate);
+    const feeSats = estimate(inputs.length, 1, feeRate);
     const amountSats = available - feeSats;
     if (amountSats < DUST_SATS) return null;
     return {
@@ -93,7 +105,7 @@ function settle(
   }
 
   const amountSats = request.amountSats;
-  const withChange = estimateFee(config, inputs.length, 2, feeRate);
+  const withChange = estimate(inputs.length, 2, feeRate);
   const changeSats = available - amountSats - withChange;
   if (changeSats >= DUST_SATS) {
     return {
@@ -106,7 +118,7 @@ function settle(
     };
   }
 
-  const withoutChange = estimateFee(config, inputs.length, 1, feeRate);
+  const withoutChange = estimate(inputs.length, 1, feeRate);
   if (available - amountSats < withoutChange) return null;
   return {
     inputs,
@@ -125,7 +137,7 @@ function settle(
  * first, so a spend touches as few coins as it can.
  */
 export function planSpend(
-  config: MultisigWalletConfig,
+  estimate: FeeEstimator,
   request: SpendRequest,
 ): SpendPlan {
   const { coins, amountSats } = request;
@@ -136,7 +148,7 @@ export function planSpend(
   }
 
   if (request.useAll || amountSats === "max") {
-    const plan = settle(config, coins, request);
+    const plan = settle(estimate, coins, request);
     if (!plan) {
       throw new SpendError(
         amountSats === "max"
@@ -155,7 +167,7 @@ export function planSpend(
   const picked: Utxo[] = [];
   for (const coin of ordered) {
     picked.push(coin);
-    const plan = settle(config, picked, request);
+    const plan = settle(estimate, picked, request);
     if (plan) return plan;
   }
   throw new SpendError("Not enough gold in the bank for this amount plus fee");

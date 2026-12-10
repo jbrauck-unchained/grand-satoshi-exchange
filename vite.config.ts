@@ -27,6 +27,22 @@ export default defineConfig({
     proxy: {
       // Bitcoin Core sends no CORS headers, so the browser can't call it
       // directly. Settings' default node URL, /bitcoind, comes through here.
+      // SHRINCSNET's explorer and faucet send no CORS headers either.
+      "/shrincsnet/api": {
+        target:
+          process.env.GSE_SHRINCSNET_EXPLORER ??
+          "https://mempool.shrincsnet.com",
+        changeOrigin: true,
+        secure: true,
+        rewrite: (p) => p.replace(/^\/shrincsnet/, ""),
+      },
+      "/shrincsnet/faucet": {
+        target:
+          process.env.GSE_SHRINCSNET_FAUCET ?? "https://faucet.shrincsnet.com",
+        changeOrigin: true,
+        secure: true,
+        rewrite: (p) => p.replace(/^\/shrincsnet\/faucet/, ""),
+      },
       "/bitcoind": {
         target: process.env.GSE_BITCOIND_URL ?? "http://127.0.0.1:18443",
         changeOrigin: true,

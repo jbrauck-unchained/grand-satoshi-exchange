@@ -1,10 +1,13 @@
 import { useMemo } from "react";
 import { PublicBitcoinProvider } from "@caravan/clients";
 import {
+  esploraChainSource,
+  fetchEsploraTransport,
   nodeChainSource,
   publicChainSource,
   type ChainSource,
 } from "@/lib/chain";
+import { SHRINCSNET } from "@/lib/shrincsnet";
 import { backendProblem, useSettings } from "@/stores/settingsStore";
 
 /**
@@ -27,6 +30,13 @@ export function useChainSource(): {
     if (problem) return { source: null, problem, key };
     if (backend === "node") {
       return { source: nodeChainSource(node), problem: null, key };
+    }
+    if (backend === "shrincsnet") {
+      return {
+        source: esploraChainSource(fetchEsploraTransport(SHRINCSNET.api)),
+        problem: null,
+        key,
+      };
     }
     const provider =
       backend === "blockstream"

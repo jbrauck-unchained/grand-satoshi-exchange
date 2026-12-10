@@ -10,6 +10,9 @@ import { ReceiveModal } from "../components/modals/ReceiveModal";
 import { ConfirmDialog } from "../components/ui/Modal";
 import { buildSlots, SLOT_COUNT, type Slot } from "@/lib/activity";
 import { finalizeTransaction } from "@/lib/spend";
+import { finalizeP2mr } from "@/lib/p2mr/psbt";
+import { isP2mrConfig, policyOf } from "@/lib/p2mr/wallet";
+import { TripwireBadge } from "../components/vault/Shrincsnet";
 import type { WalletTx } from "@/lib/types";
 import { useChainSource } from "@/hooks/useChainSource";
 import { useWalletSync } from "@/hooks/useWalletSync";
@@ -103,10 +106,16 @@ export function Exchange() {
     setBroadcastingId(offerId);
     setNotice(null);
     try {
-      const { hex, txid } = finalizeTransaction(
-        offer.unsignedPsbt,
-        Object.values(offer.signed),
-      );
+      const signed = Object.values(offer.signed);
+      const { hex, txid } =
+        offer.p2mr && isP2mrConfig(config)
+          ? finalizeP2mr(
+              policyOf(config),
+              offer.p2mr.leafIndex,
+              offer.unsignedPsbt,
+              signed,
+            )
+          : finalizeTransaction(offer.unsignedPsbt, signed);
       await source.broadcast(hex);
       markBroadcast(offerId, txid);
       setPlaced({
@@ -182,6 +191,15 @@ export function Exchange() {
       >
         Grand Exchange
       </h3>
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "center",
+          marginBottom: "12px",
+        }}
+      >
+        <TripwireBadge />
+      </div>
 
       {notice && (
         <div
