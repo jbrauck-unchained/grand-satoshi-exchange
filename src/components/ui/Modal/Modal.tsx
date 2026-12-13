@@ -2,11 +2,20 @@ import { ReactNode, useEffect } from "react";
 import { createPortal } from "react-dom";
 import styles from "./Modal.module.css";
 
+/**
+ * Fixed widths so a modal keeps its size as its content changes: small for
+ * confirmations, medium for most dialogs and wizards, large for editors.
+ */
+export type ModalSize = "sm" | "md" | "lg";
+
 interface ModalProps {
   isOpen: boolean;
   onClose: () => void;
   title: string;
   children: ReactNode;
+  size?: ModalSize;
+  /** Keep the body at least this tall (px), so multi-step content doesn't jump. */
+  minBodyHeight?: number;
 }
 
 export function Modal({
@@ -14,6 +23,8 @@ export function Modal({
   onClose,
   title,
   children,
+  size = "md",
+  minBodyHeight,
 }: ModalProps): JSX.Element | null {
   // Close on Escape key
   useEffect(() => {
@@ -55,7 +66,11 @@ export function Modal({
 
   return createPortal(
     <div className={styles.overlay} onClick={handleOverlayClick}>
-      <div className={styles.modal}>
+      <div
+        className={`${styles.modal} ${styles[size]}`}
+        role="dialog"
+        aria-label={title || undefined}
+      >
         <div className={styles.header}>
           <h2 className={styles.title}>{title}</h2>
           <button
@@ -66,7 +81,9 @@ export function Modal({
             ×
           </button>
         </div>
-        <div className={styles.content}>{children}</div>
+        <div className={styles.content} style={{ minHeight: minBodyHeight }}>
+          {children}
+        </div>
       </div>
     </div>,
     document.body,

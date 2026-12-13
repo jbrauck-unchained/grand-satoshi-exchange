@@ -50,7 +50,12 @@ export function ReceiveModal({ isOpen, onClose }: ReceiveModalProps) {
 
   if (!shown) {
     return (
-      <Modal isOpen={isOpen} onClose={onClose} title="Buy offer (receive)">
+      <Modal
+        isOpen={isOpen}
+        onClose={onClose}
+        title="Buy offer (receive)"
+        size="md"
+      >
         <div className={styles.content}>
           <div className={styles.error}>
             {snapshot
@@ -70,7 +75,12 @@ export function ReceiveModal({ isOpen, onClose }: ReceiveModalProps) {
   const usedCount = receiving.length - unused.length;
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Buy offer (receive)">
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Buy offer (receive)"
+      size="md"
+    >
       <div className={styles.content}>
         <div className={styles.qrSection}>
           <div className={styles.qrContainer}>
@@ -100,8 +110,8 @@ export function ReceiveModal({ isOpen, onClose }: ReceiveModalProps) {
 
         {vault ? (
           <div className={styles.info}>
-            A P2MR vault has one address: its SHRINCS and P-521 keys can&apos;t
-            be derived from an xpub, so every payment lands here.
+            A Stronghold of Security has one address: its SHRINCS and P-521 keys
+            can&apos;t be derived from an xpub, so every payment lands here.
           </div>
         ) : (
           <>

@@ -63,7 +63,7 @@ cd apps/grand-satoshi-exchange
 GSE_REGTEST_RPC=http://gse:gsepass@127.0.0.1:18443 npx vitest run regtest
 ```
 
-## Quantum vaults on SHRINCSNET (experimental)
+## Strongholds of Security on SHRINCSNET (experimental)
 
 [SHRINCSNET](https://shrincsnet.com) is a public signet running a prototype
 post-quantum soft fork: Pay-to-Merkle-Root outputs (P2MR, witness v2, `tb1z…`)
@@ -75,21 +75,55 @@ may change.
 - **Settings → SHRINCSNET** points the app at its explorer. The dev server
   proxies `/shrincsnet/api` and `/shrincsnet/faucet` (no CORS there); override
   the targets with `GSE_SHRINCSNET_EXPLORER` / `GSE_SHRINCSNET_FAUCET`.
-- **Bank → Quantum vault** imports an `mr()` descriptor (the form BDK and the
+- **Bank → Stronghold of Security** imports an `mr()` descriptor (the form BDK and the
   SHRINCSNET web wallet print, or a Ledger wallet policy with `@i` keys) or
   forges one: cosigners' SHRINCS / P-521 / secp256k1 keys, then leaves such as
   `multi_mr(2, …)` of either leaf version. The preview draws the script tree,
   the address, and what each leaf costs to spend.
-- A vault has **one address**: SHRINCS and P-521 keys can't be derived from an
+- A Stronghold of Security (a P2MR vault) has **one address**: SHRINCS and P-521 keys can't be derived from an
   xpub. Payments to it become GE slots like any other.
 - **Faucet** solves SHRINCSNET's proof-of-work in the browser and claims 0.1 sBTC.
 - **Selling** asks which leaf to spend through. Post-quantum spends are big
   (≈ 1,700 vB with a stateless SHRINCS signature, ≈ 370 vB stateful); fees
   assume stateless, which is never too low.
-- **Signing** is a PSBT handoff for now: copy or download the offer's PSBT, sign
-  it with a signer that knows the `p2mr` PSBT fields (the Ledger prototype's
-  client, shrincsnet's BDK), and paste or upload the result. Signing from a
-  Ledger running shrincsnet/app-bitcoin-dev's `p2mr-prototype` app is next.
+- **Speed up** on a yellow sell slot replaces a stuck spend (replace-by-fee):
+  same coins, same payment, more fee from the change. Through the P-521 leaf
+  the replacement is ≈ 250 vB, so a 3,000 vB post-quantum spend stuck at
+  1 sat/vB gets ≈ 13 sat/vB for ≈ 250 sats more. Sign it like any offer; once
+  it's broadcast the original disappears.
+- **Signing** with a device (below), or by PSBT handoff: copy or download the
+  offer's PSBT, sign it with a signer that knows the `p2mr` PSBT fields
+  (shrincsnet's BDK, the Ledger prototype's Python client), and paste or upload
+  the result.
+
+### Strongholds on a device
+
+SHRINCSNET's Ledger app (`shrincsnet/app-bitcoin-dev`, branch
+`p2mr-prototype`) makes SHRINCS, P-521 and secp256k1 keys at
+`m/360'/1'/account'/{0,1,2}'`, registers `mr()` vault policies and signs P2MR
+spends, SHRINCS included. Only a Nano S+ can load it; any other model runs it
+in Ledger's Speculos emulator, which GSE talks to at `/speculos`:
+
+```bash
+apps/grand-satoshi-exchange/scripts/emulator.sh   # builds the app once, starts an emulated Nano S+
+```
+
+- **Stronghold of Security → Forge a Stronghold of Security → Get keys from device** fills a cosigner
+  with the device's keys for an account (use a different account per
+  cosigner to make a multisig vault from one device).
+- **Sign** on an offer → **Sign with device**: the first time, the device asks
+  to register the stronghold (GSE remembers the HMAC), then GSE checks the device
+  derives the vault's address and asks it to sign. The emulator's screen and
+  buttons show in the panel; "auto-approve" presses them for you.
+- The emulator's default seed is public: vaults made with it are for test
+  coins only. Set `GSE_SPECULOS_SEED` for your own.
+- Signatures are stateless SHRINCS (5,777 bytes): the emulator keeps no
+  signing state across restarts, so GSE never enables stateful signing.
+
+`GSE_SPECULOS_URL=http://127.0.0.1:5050 npx vitest run speculos.integration`
+runs the device tests; add `GSE_SHRINCSNET_LIVE=http://localhost:5199` (with
+the dev server up) to also fund a device vault from the faucet, sign a
+post-quantum spend on the device, and broadcast it.
 
 The P2MR code (`src/lib/p2mr/`) ports the Ledger prototype client's `p2mr.py`
 and is checked against shrincsnet/bitcoin-dev's consensus test vectors
@@ -116,10 +150,12 @@ src/
 │   ├── spend.ts      # Coin selection, fees, PSBT build, finalize
 │   ├── activity.ts   # Grand Exchange slot model (yellow/green/red)
 │   ├── shrincsnet.ts # SHRINCSNET endpoints, Tripwire, faucet
-│   └── p2mr/         # P2MR policies, tree, sighash, PSBT fields, sizes
+│   ├── p2mr/         # P2MR policies, tree, sighash, PSBT fields, sizes
+│   ├── blockScan.ts  # Index-free vault sync; addressSocket.ts for live pushes
+│   └── ledger/       # Ledger P2MR client (vendored protocol + P2MR commands)
 ├── stores/           # Zustand: settings, wallet + snapshot, offers/slots
 ├── hooks/            # Sync polling, fee rates, hardware signing
-├── components/       # OSRS UI kit, exchange slots, modals, quantum vaults
+├── components/       # OSRS UI kit, exchange slots, modals, Strongholds of Security
 └── routes/           # Bank, Exchange, History, Settings
 ```
 

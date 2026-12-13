@@ -38,7 +38,7 @@ export function TxDetailsModal({
   if (!tx) return null;
   const url = explorerTxUrl(network, tx.txid, backend);
   return (
-    <Modal isOpen onClose={onClose} title="Offer details">
+    <Modal isOpen onClose={onClose} title="Offer details" size="md">
       <div style={{ display: "grid", gap: "12px" }}>
         <div>
           <div style={label}>{DIRECTION[tx.direction]}</div>

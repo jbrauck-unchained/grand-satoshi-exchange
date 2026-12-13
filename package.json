@@ -23,6 +23,8 @@
     "@caravan/multisig": "*",
     "@caravan/psbt": "*",
     "@caravan/wallets": "*",
+    "@ledgerhq/device-management-kit": "^1.14.0",
+    "@ledgerhq/device-transport-kit-web-hid": "^1.2.5",
     "@noble/hashes": "^1.8.0",
     "@tanstack/react-query": "^5.17.0",
     "bignumber.js": "^9.1.2",
@@ -31,6 +33,7 @@
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "react-router-dom": "^6.21.0",
+    "rxjs": "7.8.2",
     "zod": "^3.22.4",
     "zustand": "^4.4.7"
   },

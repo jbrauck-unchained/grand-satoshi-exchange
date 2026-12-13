@@ -21,7 +21,12 @@ export function TransactionTypeModal({
   onSelectReceive,
 }: TransactionTypeModalProps) {
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Choose Transaction Type">
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Choose Transaction Type"
+      size="sm"
+    >
       <div style={{ padding: "20px" }}>
         <p
           style={{

@@ -35,6 +35,15 @@ export default defineConfig({
         changeOrigin: true,
         secure: true,
         rewrite: (p) => p.replace(/^\/shrincsnet/, ""),
+        // The explorer pushes address activity over /api/v1/ws.
+        ws: true,
+      },
+      // shrincsnet.com's feed of recent P2MR transactions.
+      "/shrincsnet/site": {
+        target: process.env.GSE_SHRINCSNET_SITE ?? "https://shrincsnet.com",
+        changeOrigin: true,
+        secure: true,
+        rewrite: (p) => p.replace(/^\/shrincsnet\/site/, ""),
       },
       "/shrincsnet/faucet": {
         target:
@@ -42,6 +51,14 @@ export default defineConfig({
         changeOrigin: true,
         secure: true,
         rewrite: (p) => p.replace(/^\/shrincsnet\/faucet/, ""),
+      },
+      // Ledger's Speculos emulator running SHRINCSNET's P2MR app.
+      "/speculos": {
+        target: process.env.GSE_SPECULOS_URL ?? "http://127.0.0.1:5050",
+        changeOrigin: true,
+        rewrite: (p) => p.replace(/^\/speculos/, "") || "/",
+        timeout: 0,
+        proxyTimeout: 0,
       },
       "/bitcoind": {
         target: process.env.GSE_BITCOIND_URL ?? "http://127.0.0.1:18443",

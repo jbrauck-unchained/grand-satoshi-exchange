@@ -92,8 +92,8 @@ export function Bank() {
               fontSize: "14px",
             }}
           >
-            Import a Caravan wallet config (JSON), or open a post-quantum P2MR
-            vault on SHRINCSNET.
+            Import a Caravan wallet config (JSON), or forge a Stronghold of
+            Security: a post-quantum vault on SHRINCSNET.
           </p>
           <div
             style={{ display: "flex", gap: "8px", justifyContent: "center" }}
@@ -102,7 +102,7 @@ export function Bank() {
               Import Wallet
             </Button>
             <Button variant="secondary" onClick={() => setVaultOpen(true)}>
-              Quantum vault
+              Stronghold of Security
             </Button>
           </div>
         </div>
@@ -229,7 +229,7 @@ export function Bank() {
             }}
           >
             <h3 style={{ color: "var(--osrs-text-yellow)", fontSize: "14px" }}>
-              Quantum vault on SHRINCSNET
+              Stronghold of Security · SHRINCSNET
             </h3>
             <TripwireBadge />
           </div>
@@ -238,6 +238,11 @@ export function Bank() {
               <ScanStatus />
             </div>
           )}
+          <div style={{ marginBottom: "10px" }}>
+            <Button variant="secondary" onClick={() => setVaultOpen(true)}>
+              Forge a new stronghold
+            </Button>
+          </div>
           <div style={{ marginBottom: "10px", maxWidth: "260px" }}>
             <FaucetButton
               address={vaultAddress(config)}
@@ -303,6 +308,7 @@ export function Bank() {
         </div>
       )}
 
+      <VaultForgeModal isOpen={vaultOpen} onClose={() => setVaultOpen(false)} />
       <ReceiveModal
         isOpen={receiveOpen}
         onClose={() => setReceiveOpen(false)}

@@ -28,6 +28,8 @@ export interface Offer {
   inputs: string[];
   /** For a P2MR vault: the leaf the offer spends through. */
   p2mr?: { leafIndex: number };
+  /** A speed-up: the stuck transaction this offer replaces (RBF). */
+  replaces?: string;
   /**
    * Keys of the spend path that have signed. Set when signatures don't come
    * one per entry of `signed`, as with pasted P2MR PSBTs.

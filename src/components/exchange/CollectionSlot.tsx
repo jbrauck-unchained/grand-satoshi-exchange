@@ -14,6 +14,8 @@ export interface CollectionSlotProps {
   onAbort: (offerId: string) => void;
   onView: (txid: string) => void;
   onCollect: (txid: string) => void;
+  /** Offer to replace a stuck payment with a higher-fee one. */
+  onSpeedUp?: (txid: string) => void;
   broadcasting: boolean;
 }
 
@@ -87,6 +89,7 @@ export function CollectionSlot({
   onAbort,
   onView,
   onCollect,
+  onSpeedUp,
   broadcasting,
 }: CollectionSlotProps) {
   if (!slot) {
@@ -126,7 +129,9 @@ export function CollectionSlot({
     slot.kind === "offer" ? slot.offer.amountSats : slot.tx.amountSats;
   const detail =
     slot.kind === "offer"
-      ? `→ ${short(slot.offer.destination)}`
+      ? slot.offer.replaces
+        ? `Speeds up ${short(slot.offer.replaces, 8)}`
+        : `→ ${short(slot.offer.destination)}`
       : slot.tx.direction === "incoming"
         ? `← ${short(slot.tx.txid, 8)}`
         : `→ ${short(slot.tx.counterparty ?? slot.tx.txid)}`;
@@ -227,6 +232,17 @@ export function CollectionSlot({
                 Collect
               </Button>
             )}
+            {onSpeedUp &&
+              slot.state === "mempool" &&
+              slot.tx.direction !== "incoming" && (
+                <Button
+                  variant="primary"
+                  style={small}
+                  onClick={() => onSpeedUp(slot.tx.txid)}
+                >
+                  Speed up
+                </Button>
+              )}
             <Button
               variant="secondary"
               style={small}

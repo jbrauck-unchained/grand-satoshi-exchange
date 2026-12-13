@@ -174,9 +174,9 @@ describe("block scan", () => {
       Array.from({ length: 20 }, (_, i) => noise(400, i + 1)),
     );
     const progress: number[] = [];
-    const source = blockScanChainSource(explorer.transport, ME, 1, (p) =>
-      progress.push(p.scannedTo),
-    );
+    const source = blockScanChainSource(explorer.transport, ME, 1, {
+      onProgress: (p) => progress.push(p.scannedTo),
+    });
     await syncSingleAddress(ME, source);
     const afterFirst = progress[progress.length - 1];
     expect(afterFirst).toBeLessThan(20);
@@ -216,5 +216,122 @@ describe("unspentOutputs", () => {
     expect(
       unspentOutputs([confirmed, pending], ME, 12).map((u) => u.confirmations),
     ).toEqual([3, 0]);
+  });
+});
+
+describe("mempool deposits", () => {
+  it("files live pushes and asks for a sync", async () => {
+    const explorer = fakeExplorer([noise(1, 1)]);
+    let handlers: import("./addressSocket").AddressSocketHandlers | null = null;
+    let activity = 0;
+    const source = blockScanChainSource(explorer.transport, ME, 1, {
+      track: (h) => {
+        handlers = h;
+        h.onStatus?.(true);
+        return () => undefined;
+      },
+      onActivity: () => activity++,
+    });
+    await syncSingleAddress(ME, source);
+    expect(handlers).not.toBeNull();
+
+    const deposit = tx(
+      [{ address: "tb1qfaucet", value: 1_000_100 }],
+      [{ address: ME, value: 1_000_000 }],
+    );
+    handlers!.onTransactions([deposit], false);
+    expect(activity).toBe(1);
+    // A stranger's transaction doesn't wake the wallet.
+    handlers!.onTransactions(noise(1), false);
+    expect(activity).toBe(1);
+
+    const snapshot = await syncSingleAddress(ME, source);
+    expect(snapshot.transactions).toMatchObject([
+      { txid: deposit.txid, direction: "incoming", confirmations: 0 },
+    ]);
+
+    handlers!.onRemoved?.([deposit]);
+    expect((await syncSingleAddress(ME, source)).transactions).toEqual([]);
+  });
+
+  it("finds a deposit already waiting when the app opens, through the feed", async () => {
+    const deposit = tx(
+      [{ address: "tb1qfaucet", value: 100_000_100 }],
+      [{ address: ME, value: 100_000_000 }],
+    );
+    const spam = noise(5);
+    const explorer = fakeExplorer([noise(1, 1)], [...spam, deposit]);
+    const source = blockScanChainSource(explorer.transport, ME, 1, {
+      fetchFeed: async () => [
+        ...spam.map((t) => ({
+          txid: t.txid,
+          outputs: 1,
+          spends: ["pqc"],
+          height: null,
+        })),
+        { txid: deposit.txid, outputs: 1, spends: [], height: null },
+      ],
+    });
+    const snapshot = await syncSingleAddress(ME, source);
+    expect(snapshot.transactions.map((t) => t.txid)).toEqual([deposit.txid]);
+  });
+
+  it("reads every new arrival in batches when there's no live connection", async () => {
+    const explorer = fakeExplorer([noise(1, 1)]);
+    const source = blockScanChainSource(explorer.transport, ME, 1);
+    await syncSingleAddress(ME, source); // marks the (empty) backlog
+
+    // 250 arrivals, ours near the end: more than one sync's batch.
+    const arrivals = noise(250);
+    const deposit = tx(
+      [{ address: "tb1qx", value: 5_100 }],
+      [{ address: ME, value: 5_000 }],
+    );
+    arrivals.splice(240, 0, deposit);
+    explorer.mempool.push(...arrivals);
+
+    const first = await syncSingleAddress(ME, source);
+    const second = await syncSingleAddress(ME, source);
+    expect(first.transactions).toEqual([]);
+    expect(second.transactions.map((t) => t.txid)).toEqual([deposit.txid]);
+  });
+});
+
+describe("replacements", () => {
+  it("drops a watched spend once it's replaced, but not one just broadcast", async () => {
+    const coin = tx(
+      [{ address: "tb1qfaucet", value: 100_000 }],
+      [{ address: ME, value: 90_000 }],
+      1,
+    );
+    const explorer = fakeExplorer([[coin, ...noise(1, 1)]]);
+    const source = blockScanChainSource(explorer.transport, ME, 1);
+    const spendOf = (change: number) =>
+      tx(
+        [{ txid: coin.txid, vout: 0, address: ME, value: 90_000 }],
+        [
+          { address: "tb1qshop", value: 50_000 },
+          { address: ME, value: change },
+        ],
+      );
+    const ids = (s: { transactions: { txid: string }[] }) =>
+      s.transactions.map((t) => t.txid).sort();
+
+    // Broadcast, but the explorer can't find it yet: keep watching.
+    const spend = spendOf(39_000);
+    source.watch?.(spend.txid);
+    expect(ids(await syncSingleAddress(ME, source))).toEqual([coin.txid]);
+    explorer.mempool.push(spend);
+    expect(ids(await syncSingleAddress(ME, source))).toEqual(
+      [coin.txid, spend.txid].sort(),
+    );
+
+    // A higher-fee replacement takes its place in the mempool.
+    const replacement = spendOf(38_000);
+    explorer.mempool.splice(0, 1, replacement);
+    source.watch?.(replacement.txid);
+    const snapshot = await syncSingleAddress(ME, source);
+    expect(ids(snapshot)).toEqual([coin.txid, replacement.txid].sort());
+    expect(snapshot.utxos.map((u) => u.valueSats)).toEqual([38_000]);
   });
 });

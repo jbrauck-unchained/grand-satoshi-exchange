@@ -10,7 +10,7 @@ import { useExchange } from "@/stores/exchangeStore";
 import { useSettings } from "@/stores/settingsStore";
 import { useWallet } from "@/stores/walletStore";
 import { useChainSource } from "./useChainSource";
-import { useScanBehind } from "@/stores/scanStore";
+import { useScanBehind, useScanProgress } from "@/stores/scanStore";
 
 const walletKey = (config: WalletConfig | null) =>
   isP2mrConfig(config)
@@ -68,6 +68,29 @@ export function useWalletSync({ owner = false } = {}) {
     retry: 1,
     staleTime: 0,
   });
+
+  // A fresh source (a reload, a new setting) knows nothing of the mempool:
+  // keep following the pending transactions the last sync and the offers
+  // already knew, such as a broadcast waiting to be mined.
+  useEffect(() => {
+    if (!owner || !source?.watch) return;
+    const pending = new Set<string>();
+    useWallet
+      .getState()
+      .snapshot?.transactions.filter((t) => t.confirmations === 0)
+      .forEach((t) => pending.add(t.txid));
+    useExchange.getState().offers.forEach((o) => o.txid && pending.add(o.txid));
+    // Not what the exchange has put away, such as a replaced payment.
+    useExchange.getState().collected.forEach((txid) => pending.delete(txid));
+    pending.forEach((txid) => source.watch!(txid));
+  }, [owner, source]);
+
+  // The explorer pushed something for the vault: sync now.
+  const activity = useScanProgress((s) => s.activity);
+  const { refetch } = query;
+  useEffect(() => {
+    if (owner && activity > 0) refetch();
+  }, [owner, activity, refetch]);
 
   useEffect(() => {
     if (!owner || !query.data) return;

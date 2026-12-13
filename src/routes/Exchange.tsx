@@ -6,6 +6,7 @@ import { CreateOfferModal } from "../components/exchange/CreateOfferModal";
 import { OfferCompleteModal } from "../components/exchange/OfferCompleteModal";
 import { TxDetailsModal } from "../components/exchange/TxDetailsModal";
 import { SigningModal } from "../components/hardware/SigningModal";
+import { SpeedUpModal } from "../components/vault/SpeedUpModal";
 import { ReceiveModal } from "../components/modals/ReceiveModal";
 import { ConfirmDialog } from "../components/ui/Modal";
 import { buildSlots, SLOT_COUNT, type Slot } from "@/lib/activity";
@@ -83,6 +84,12 @@ export function Exchange() {
   const [notice, setNotice] = useState<string | null>(null);
   const [placed, setPlaced] = useState<Placed | null>(null);
   const [viewing, setViewing] = useState<WalletTx | null>(null);
+  const [speedingUp, setSpeedingUp] = useState<string | null>(null);
+  // Stuck payments that already have a replacement waiting to be signed.
+  const replacing = new Set(
+    offers.filter((o) => o.replaces && !o.txid).map((o) => o.replaces),
+  );
+  const canSpeedUp = isP2mrConfig(config) && !!source?.transaction;
 
   const slots = useMemo(
     () =>
@@ -119,6 +126,11 @@ export function Exchange() {
       await source.broadcast(hex);
       source.watch?.(txid);
       markBroadcast(offerId, txid);
+      if (offer.replaces) {
+        // The node took the replacement, so the original is gone.
+        source.forget?.(offer.replaces);
+        collect(offer.replaces);
+      }
       setPlaced({
         txid,
         amountSats: offer.amountSats,
@@ -244,6 +256,11 @@ export function Exchange() {
               onAbort={setAbortId}
               onView={handleView}
               onCollect={collect}
+              onSpeedUp={
+                canSpeedUp && slot?.kind === "tx" && !replacing.has(slot.key)
+                  ? setSpeedingUp
+                  : undefined
+              }
             />
           );
         })}
@@ -316,6 +333,14 @@ export function Exchange() {
           {...placed}
         />
       )}
+      <SpeedUpModal
+        txid={speedingUp}
+        onClose={() => setSpeedingUp(null)}
+        onCreated={(offerId) => {
+          setSpeedingUp(null);
+          setSigningId(offerId);
+        }}
+      />
       <TxDetailsModal
         tx={viewing}
         network={network}

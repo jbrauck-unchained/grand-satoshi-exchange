@@ -11,6 +11,7 @@ import {
 } from "@/lib/chain";
 import { SHRINCSNET } from "@/lib/shrincsnet";
 import { blockScanChainSource } from "@/lib/blockScan";
+import { trackAddress } from "@/lib/addressSocket";
 import { isP2mrConfig, vaultAddress } from "@/lib/p2mr/wallet";
 import { useScanProgress } from "@/stores/scanStore";
 import { useWallet } from "@/stores/walletStore";
@@ -31,12 +32,24 @@ function createSource(
     const transport = fetchEsploraTransport(SHRINCSNET.api);
     if (vault) {
       const [address, birth] = vault.split("@");
-      return blockScanChainSource(
-        transport,
-        address,
-        Number(birth),
-        useScanProgress.getState().set,
-      );
+      const scan = useScanProgress.getState();
+      const socketUrl =
+        typeof window === "undefined"
+          ? null
+          : `${window.location.protocol === "https:" ? "wss:" : "ws:"}//${window.location.host}${SHRINCSNET.socket}`;
+      return blockScanChainSource(transport, address, Number(birth), {
+        onProgress: scan.set,
+        onActivity: scan.bump,
+        onLive: scan.setLive,
+        track: socketUrl
+          ? (handlers) => trackAddress(socketUrl, address, handlers)
+          : undefined,
+        fetchFeed: async () => {
+          const response = await fetch(SHRINCSNET.feed);
+          if (!response.ok) throw new Error(`feed: HTTP ${response.status}`);
+          return (await response.json()).txs;
+        },
+      });
     }
     return esploraChainSource(transport);
   }
@@ -88,6 +101,7 @@ export function useChainSource(): {
     const problem = backendProblem(network, backend);
     if (problem) return { source: null, problem, key };
     if (shared?.key !== key) {
+      shared?.source.close?.();
       shared = { key, source: createSource(network, backend, node, vault) };
     }
     return { source: shared.source, problem: null, key };

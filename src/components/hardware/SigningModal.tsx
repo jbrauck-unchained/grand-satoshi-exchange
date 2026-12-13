@@ -53,7 +53,13 @@ export function SigningModal({ offer, onClose }: SigningModalProps) {
   if (!offer || !config) return null;
   if (isP2mrConfig(config)) {
     return (
-      <Modal isOpen onClose={onClose} title="Sign P2MR offer">
+      <Modal
+        isOpen
+        onClose={onClose}
+        title="Sign offer"
+        size="md"
+        minBodyHeight={420}
+      >
         <P2mrSigningPanel offer={offer} config={config} onClose={onClose} />
       </Modal>
     );
@@ -249,7 +255,13 @@ export function SigningModal({ offer, onClose }: SigningModalProps) {
   }[status];
 
   return (
-    <Modal isOpen onClose={onClose} title="Sign offer">
+    <Modal
+      isOpen
+      onClose={onClose}
+      title="Sign offer"
+      size="md"
+      minBodyHeight={420}
+    >
       <div style={{ minHeight: "300px" }}>
         {summary}
         {remaining.length === 0 ? (

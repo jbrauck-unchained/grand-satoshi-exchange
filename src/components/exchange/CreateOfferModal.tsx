@@ -36,6 +36,7 @@ import {
 } from "@/lib/p2mr/wallet";
 import { p2mrTxVsize } from "@/lib/p2mr/size";
 import { useTripwire } from "../vault/Shrincsnet";
+import { LeafIcons } from "../vault/LeafIcons";
 import type { Utxo } from "@/lib/types";
 import { useChainSource } from "@/hooks/useChainSource";
 import { FEE_PRESETS, useFeeRates } from "@/hooks/useFeeRates";
@@ -506,7 +507,7 @@ export function CreateOfferModal({
   const renderPath = () =>
     policy && (
       <>
-        <p style={prose}>Which leaf of the vault should this spend use?</p>
+        <p style={prose}>Which leaf of the stronghold should this spend use?</p>
         <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
           {policy.leaves.map((leaf, i) => {
             const pqc = leaf.leafVersion === LEAF_VERSION_PQC;
@@ -542,12 +543,16 @@ export function CreateOfferModal({
               >
                 <span
                   style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "8px",
                     color: pqc
                       ? "var(--osrs-text-cyan)"
                       : "var(--osrs-text-orange)",
                     fontSize: "13px",
                   }}
                 >
+                  <LeafIcons leaf={leaf} />
                   Leaf {i + 1}: {pqc ? "post-quantum" : "classical (P-521)"}
                 </span>
                 <span
@@ -591,8 +596,16 @@ export function CreateOfferModal({
   }[step];
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Sell offer">
-      <div style={{ minHeight: "400px" }}>
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Sell offer"
+      size="md"
+      minBodyHeight={560}
+    >
+      <div
+        style={{ minHeight: "520px", display: "flex", flexDirection: "column" }}
+      >
         <div
           style={{
             marginBottom: "16px",
@@ -616,7 +629,8 @@ export function CreateOfferModal({
           style={{
             display: "flex",
             justifyContent: "space-between",
-            marginTop: "24px",
+            marginTop: "auto",
+            paddingTop: "24px",
           }}
         >
           <Button

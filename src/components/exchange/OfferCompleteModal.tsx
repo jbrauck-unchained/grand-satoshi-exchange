@@ -33,7 +33,7 @@ export function OfferCompleteModal({
   const explorerUrl = explorerTxUrl(network, txid, backend);
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="">
+    <Modal isOpen={isOpen} onClose={onClose} title="" size="sm">
       <div style={{ textAlign: "center", padding: "20px 0" }}>
         {/* Celebration Banner */}
         <div

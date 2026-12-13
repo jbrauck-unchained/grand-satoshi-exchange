@@ -17,6 +17,7 @@ import {
   type P2mrWalletConfig,
 } from "@/lib/p2mr/wallet";
 import { useExchange } from "@/stores/exchangeStore";
+import { DeviceSignPanel } from "./Device";
 
 const box: CSSProperties = {
   padding: "12px",
@@ -170,6 +171,24 @@ export function P2mrSigningPanel({
             marginBottom: "6px",
           }}
         >
+          Sign with a device
+        </div>
+        <p style={{ ...caption, marginBottom: "8px", lineHeight: 1.5 }}>
+          SHRINCSNET&apos;s P2MR Ledger app, in the emulator. The first time, it
+          asks you to approve the stronghold; then it shows the spend for you to
+          sign. A stateless SHRINCS signature takes the device a while.
+        </p>
+        <DeviceSignPanel offer={offer} config={config} />
+      </div>
+
+      <div style={box}>
+        <div
+          style={{
+            color: "var(--osrs-text-yellow)",
+            fontSize: "13px",
+            marginBottom: "6px",
+          }}
+        >
           1. Hand the PSBT to a signer
         </div>
         <p style={{ ...caption, marginBottom: "8px", lineHeight: 1.5 }}>
@@ -195,13 +214,6 @@ export function P2mrSigningPanel({
           <Button variant="secondary" onClick={download}>
             Download .psbt
           </Button>
-          <Button
-            variant="secondary"
-            disabled
-            title="Next step: the shrincsnet/app-bitcoin-dev p2mr-prototype app through Ledger DMK"
-          >
-            Sign with Ledger (coming)
-          </Button>
         </div>
       </div>
 
@@ -216,6 +228,7 @@ export function P2mrSigningPanel({
           2. Bring back the signed PSBT
         </div>
         <textarea
+          spellCheck={false}
           value={pasted}
           onChange={(e) => setPasted(e.target.value)}
           placeholder="Paste a signed PSBT (base64 or hex)"

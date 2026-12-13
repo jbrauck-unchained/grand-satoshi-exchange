@@ -11,6 +11,7 @@ import { Network } from "@caravan/bitcoin";
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
 import { VaultDetails } from "./VaultDetails";
+import { DeviceKeysButton } from "./Device";
 import {
   MrPolicy,
   PUBKEY_SIZES,
@@ -20,7 +21,11 @@ import {
   parseDescriptor,
   parseKeyInfo,
 } from "@/lib/p2mr/policy";
-import { type P2mrWalletConfig } from "@/lib/p2mr/wallet";
+import {
+  isP2mrConfig,
+  policyOf,
+  type P2mrWalletConfig,
+} from "@/lib/p2mr/wallet";
 import { useExchange } from "@/stores/exchangeStore";
 import { useSettings } from "@/stores/settingsStore";
 import { useWallet } from "@/stores/walletStore";
@@ -176,7 +181,7 @@ export function VaultForgeModal({
   onClose: () => void;
 }) {
   const [mode, setMode] = useState<"import" | "forge">("import");
-  const [name, setName] = useState("Quantum vault");
+  const [name, setName] = useState("Stronghold of Security");
   const [descriptor, setDescriptor] = useState("");
   const [keysText, setKeysText] = useState("");
   const [cosigners, setCosigners] = useState<Cosigner[]>(
@@ -214,7 +219,7 @@ export function VaultForgeModal({
       return {
         config: {
           kind: "p2mr",
-          name: name.trim() || "Quantum vault",
+          name: name.trim() || "Stronghold of Security",
           network: Network.SIGNET,
           descriptorTemplate: policy.template,
           keysInfo: policy.keysInfo,
@@ -225,6 +230,13 @@ export function VaultForgeModal({
       return { error: e instanceof Error ? e.message : String(e) };
     }
   }, [mode, descriptor, keysText, cosigners, leaves, name]);
+
+  const current = useWallet((s) => s.config);
+  const currentDescriptor = isP2mrConfig(current)
+    ? policyOf(current).inlineDescriptor({ origins: true })
+    : current
+      ? "(an xpub wallet: export its config from Settings)"
+      : "";
 
   const save = async () => {
     if (!preview?.config) return;
@@ -271,6 +283,7 @@ export function VaultForgeModal({
         keys
       </label>
       <textarea
+        spellCheck={false}
         style={{ ...input, minHeight: "90px" }}
         value={descriptor}
         onChange={(e) => setDescriptor(e.target.value)}
@@ -283,6 +296,7 @@ export function VaultForgeModal({
             [fingerprint/path])
           </label>
           <textarea
+            spellCheck={false}
             style={{ ...input, minHeight: "70px" }}
             value={keysText}
             onChange={(e) => setKeysText(e.target.value)}
@@ -335,6 +349,19 @@ export function VaultForgeModal({
                 Remove
               </Button>
             </div>
+            <DeviceKeysButton
+              defaultAccount={i}
+              onKeys={(k) =>
+                updateCosigner(i, {
+                  shrincs: k.shrincs,
+                  p521: k.p521,
+                  secp: k.secp,
+                  label: /^Cosigner \d+$/.test(c.label)
+                    ? `Ledger ${k.fingerprint} #${k.account}`
+                    : c.label,
+                })
+              }
+            />
             {(Object.keys(FIELD_NAMES) as KeyField[]).map((field) => {
               const error = fieldError(field, c[field]);
               return (
@@ -350,6 +377,7 @@ export function VaultForgeModal({
                       updateCosigner(i, { [field]: e.target.value.trim() })
                     }
                     placeholder="[fingerprint/360'/1'/0'/0']hex"
+                    spellCheck={false}
                   />
                   {error && (
                     <span
@@ -386,6 +414,7 @@ export function VaultForgeModal({
             value={fromDescriptor}
             onChange={(e) => setFromDescriptor(e.target.value)}
             placeholder="mr({pk_mr(shrincs(...)),pk_mr(p521(...))})"
+            spellCheck={false}
           />
           <Button
             variant="secondary"
@@ -530,7 +559,12 @@ export function VaultForgeModal({
   );
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Quantum vault (SHRINCSNET)">
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Stronghold of Security (SHRINCSNET)"
+      size="lg"
+    >
       <div style={{ display: "flex", gap: "6px", marginBottom: "10px" }}>
         <Button
           variant={mode === "import" ? "primary" : "secondary"}
@@ -542,11 +576,11 @@ export function VaultForgeModal({
           variant={mode === "forge" ? "primary" : "secondary"}
           onClick={() => setMode("forge")}
         >
-          Forge a vault
+          Forge a Stronghold of Security
         </Button>
       </div>
 
-      <label style={label}>Vault name</label>
+      <label style={label}>Stronghold name</label>
       <input
         style={{ ...input, fontFamily: "inherit", marginBottom: "10px" }}
         value={name}
@@ -559,7 +593,7 @@ export function VaultForgeModal({
         Look for coins from block{" "}
         {mode === "import"
           ? `(blank: the last ${RECENT_BLOCKS} blocks; 1 for the whole chain, which is slow)`
-          : "(blank: the current block, as a new vault has no coins yet)"}
+          : "(blank: the current block, as a new stronghold has no coins yet)"}
       </label>
       <input
         style={{ ...input, width: "140px", marginBottom: "10px" }}
@@ -591,6 +625,34 @@ export function VaultForgeModal({
         {preview?.config && <VaultDetails config={preview.config} />}
       </div>
 
+      {current && (
+        <div
+          role="note"
+          style={{
+            ...section,
+            border: "2px solid var(--osrs-text-orange)",
+            fontSize: "11px",
+            color: "var(--osrs-text-white)",
+            lineHeight: 1.5,
+          }}
+        >
+          Opening a stronghold replaces <strong>{current.name}</strong> in GSE
+          (its coins stay on-chain). To come back to it later, keep its
+          descriptor and import it again:
+          <div
+            style={{
+              fontFamily: "monospace",
+              fontSize: "10px",
+              wordBreak: "break-all",
+              marginTop: "4px",
+              color: "var(--osrs-text-cyan)",
+            }}
+          >
+            {currentDescriptor}
+          </div>
+        </div>
+      )}
+
       <p
         style={{
           color: "var(--osrs-text-gray)",
@@ -610,7 +672,7 @@ export function VaultForgeModal({
           onClick={save}
           disabled={!preview?.config || saving}
         >
-          {saving ? "Opening..." : "Open vault"}
+          {saving ? "Opening..." : "Open the stronghold"}
         </Button>
       </div>
     </Modal>

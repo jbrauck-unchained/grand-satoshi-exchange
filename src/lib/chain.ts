@@ -40,6 +40,12 @@ export interface ChainSource {
   feeRates(): Promise<FeeRates>;
   /** Keep an eye on a transaction this app just sent or asked for. */
   watch?(txid: string): void;
+  /** Release live connections when the source is replaced. */
+  close?(): void;
+  /** A transaction in full, from an Esplora-style explorer. */
+  transaction?(txid: string): Promise<EsploraTx>;
+  /** Stop showing a transaction, e.g. one just replaced. */
+  forget?(txid: string): void;
 }
 
 export interface NodeConfig {
@@ -85,6 +91,7 @@ export async function mapLimit<T, R>(
 export interface EsploraTx {
   txid: string;
   fee?: number;
+  weight?: number;
   status: { confirmed: boolean; block_height?: number; block_time?: number };
   vin: Array<{
     /** The outpoint this input spends. */
@@ -306,6 +313,8 @@ export function esploraChainSource(transport: EsploraTransport): ChainSource {
     },
 
     transactionHex: (txid) => get(`/tx/${txid}/hex`),
+
+    transaction: (txid) => get<EsploraTx>(`/tx/${txid}`),
 
     async broadcast(hex) {
       return (await transport.post("/tx", hex)).trim();

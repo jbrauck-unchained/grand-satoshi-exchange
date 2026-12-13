@@ -29,7 +29,7 @@ export function ConfirmDialog({
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title={title}>
+    <Modal isOpen={isOpen} onClose={onClose} title={title} size="sm">
       <div className={styles.confirmDialog}>
         <p className={styles.message}>{message}</p>
         <div className={styles.actions}>

@@ -21,9 +21,21 @@
     0 4px 16px rgba(0, 0, 0, 0.8);
   display: flex;
   flex-direction: column;
-  max-width: 90vw;
+  max-width: calc(100vw - 32px);
   max-height: 90vh;
   animation: slideDown 0.2s ease-out;
+}
+
+.sm {
+  width: 440px;
+}
+
+.md {
+  width: 640px;
+}
+
+.lg {
+  width: 900px;
 }
 
 .header {
@@ -70,6 +82,8 @@
   padding: var(--space-4);
   overflow-y: auto;
   overflow-x: hidden;
+  /* Leave room for the scrollbar so content doesn't shift when it appears. */
+  scrollbar-gutter: stable;
 }
 
 /* Confirm Dialog */

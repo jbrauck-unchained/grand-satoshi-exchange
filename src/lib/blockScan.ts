@@ -15,6 +15,7 @@ import {
   type EsploraTransport,
   type EsploraTx,
 } from "./chain";
+import type { AddressSocketHandlers } from "./addressSocket";
 import type { Utxo } from "./types";
 
 const PAGE = 25;
@@ -98,27 +99,107 @@ export function unspentOutputs(
   );
 }
 
+/** An entry of SHRINCSNET's feed of recent P2MR transactions. */
+export interface FeedEntry {
+  txid: string;
+  /** P2MR outputs it creates. */
+  outputs: number;
+  /** Leaf kinds of the P2MR inputs it spends; empty if it spends none. */
+  spends: string[];
+  /** null while in the mempool. */
+  height: number | null;
+}
+
+export interface BlockScanOptions {
+  onProgress?: (progress: ScanProgress) => void;
+  /** Called when activity arrives between syncs: sync again. */
+  onActivity?: () => void;
+  /** Called when the live connection opens or drops. */
+  onLive?: (live: boolean) => void;
+  /** Starts live tracking of the address; returns a stop function. */
+  track?: (handlers: AddressSocketHandlers) => () => void;
+  /** Pending P2MR transactions, to find deposits made before the app opened. */
+  fetchFeed?: () => Promise<FeedEntry[]>;
+}
+
 /**
  * `birthHeight` is the first block that can hold the wallet's coins; 0
  * means unknown, and the scan covers the last RECENT_BLOCKS blocks.
+ *
+ * Mempool transactions come from three places: live pushes for the
+ * address (`track`), a look at pending P2MR transactions when the app
+ * opens (`fetchFeed`), and, while the live connection is down, the new
+ * arrivals in the mempool, a batch per sync.
  */
 export function blockScanChainSource(
   transport: EsploraTransport,
   address: string,
   birthHeight: number,
-  onProgress?: (progress: ScanProgress) => void,
+  options: BlockScanOptions = {},
 ): ChainSource {
+  const { onProgress, onActivity, onLive, track, fetchFeed } = options;
   const base = esploraChainSource(transport);
   const get = <T>(path: string) => transport.get<T>(path);
   const birth = Math.max(0, Math.floor(birthHeight));
   let state = load(address, birth);
 
   // Mempool bookkeeping lives for this session only.
-  let seenMempool: Set<string> | null = null;
   const mempool = new Map<string, EsploraTx>();
   const watched = new Set<string>();
+  /** Mempool transactions already looked at. */
+  const inspected = new Set<string>();
+  /** Our transactions the explorer's mempool list has shown. */
+  const listed = new Set<string>();
+  let backlogMarked = false;
+  let feedChecked = false;
+  let live = false;
+  let stopTracking: (() => void) | null = null;
   let tip = 0;
   let scanned: Promise<void> | null = null;
+
+  /** File a transaction that touches the address, wherever it came from. */
+  const file = (tx: EsploraTx) => {
+    if (!touches(tx, address)) return false;
+    if (tx.status.confirmed) {
+      if (tx.status.block_height && tx.status.block_height < state.next) {
+        state.confirmed[tx.txid] = tx;
+        mempool.delete(tx.txid);
+      } else {
+        // In a block the scan hasn't reached: show it until the scan does.
+        mempool.set(tx.txid, tx);
+      }
+    } else if (!state.confirmed[tx.txid]) {
+      mempool.set(tx.txid, tx);
+    }
+    return true;
+  };
+
+  const startTracking = () => {
+    if (stopTracking || !track) return;
+    stopTracking = track({
+      onTransactions: (txs) => {
+        if (txs.map(file).some(Boolean)) onActivity?.();
+      },
+      onRemoved: (txs) => {
+        txs.forEach((tx) => mempool.delete(tx.txid));
+        onActivity?.();
+      },
+      onStatus: (connected) => {
+        live = connected;
+        onLive?.(connected);
+      },
+    });
+  };
+
+  const fetchTxs = (ids: string[]) =>
+    mapLimit(ids, CONCURRENCY, async (id) => {
+      inspected.add(id);
+      try {
+        return await get<EsploraTx>(`/tx/${id}`);
+      } catch {
+        return null;
+      }
+    });
 
   async function readBlock(
     height: number,
@@ -177,52 +258,73 @@ export function blockScanChainSource(
   async function scanMempool() {
     const ids = await get<string[]>("/mempool/txids");
     const inMempool = new Set(ids);
-    // Start from what's new: the backlog before the first sync is skipped,
-    // except transactions this app sent or asked the faucet for.
-    if (!seenMempool) seenMempool = new Set(ids);
-    const fresh = ids
-      .filter((id) => !seenMempool!.has(id))
-      .slice(0, MEMPOOL_PER_SYNC);
-    const candidates = [
-      ...new Set([
-        ...fresh,
-        ...[...watched].filter((id) => !state.confirmed[id]),
-      ]),
-    ];
-    ids.forEach((id) => seenMempool!.add(id));
 
-    const txs = await mapLimit(candidates, CONCURRENCY, async (id) => {
+    // Deposits already waiting when the app opened: ones not funded by a
+    // P2MR wallet stand out in SHRINCSNET's feed, so look at those.
+    if (!feedChecked && fetchFeed) {
+      feedChecked = true;
       try {
-        return await get<EsploraTx>(`/tx/${id}`);
+        const pending = (await fetchFeed()).filter(
+          (e) => e.height === null && (e.spends.length === 0 || e.outputs > 1),
+        );
+        (
+          await fetchTxs(pending.map((e) => e.txid).slice(0, MEMPOOL_PER_SYNC))
+        ).forEach((tx) => tx && file(tx));
       } catch {
-        return null;
+        // No feed: those deposits show once mined.
+      }
+    }
+    // The rest of the backlog is too big to read on every start.
+    if (!backlogMarked) {
+      ids.forEach((id) => inspected.add(id));
+      backlogMarked = true;
+    }
+
+    // Live pushes cover new arrivals; without them, read new arrivals a
+    // batch at a time, keeping the rest for the next sync.
+    const fresh = live
+      ? []
+      : ids.filter((id) => !inspected.has(id)).slice(0, MEMPOOL_PER_SYNC);
+    const mine = [...watched].filter((id) => !state.confirmed[id]);
+    const ids2 = [...new Set([...fresh, ...mine])];
+    (await fetchTxs(ids2)).forEach((tx, i) => {
+      if (tx) {
+        file(tx);
+      } else if (listed.has(ids2[i]) && !inMempool.has(ids2[i])) {
+        // The mempool list showed it, it's gone, and it wasn't mined:
+        // replaced or evicted. (Not just broadcast: the explorer can take a
+        // moment to find a new transaction.)
+        watched.delete(ids2[i]);
+        mempool.delete(ids2[i]);
+        listed.delete(ids2[i]);
       }
     });
-    txs.forEach((tx) => {
-      if (!tx || !touches(tx, address)) return;
-      if (tx.status.confirmed) {
-        // Mined since we last looked; the block scan will file it too.
-        if (tx.status.block_height && tx.status.block_height < state.next) {
-          state.confirmed[tx.txid] = tx;
-        }
-        mempool.delete(tx.txid);
-      } else {
-        mempool.set(tx.txid, tx);
-      }
-    });
-    // Drop what left the mempool without being mined (replaced or evicted).
+
+    // Forget what left the mempool, mined or not (the block scan has the
+    // mined ones). Only once the list has shown it: a pushed transaction
+    // can reach us before the explorer's cached list does.
     [...mempool.keys()].forEach((id) => {
-      if (!inMempool.has(id) && !watched.has(id)) mempool.delete(id);
+      if (inMempool.has(id)) listed.add(id);
+      else if (listed.has(id) && !watched.has(id)) {
+        mempool.delete(id);
+        listed.delete(id);
+      }
+    });
+    inspected.forEach((id) => {
+      if (!inMempool.has(id)) inspected.delete(id);
     });
   }
 
-  const relevant = () => [
-    ...Object.values(state.confirmed),
-    ...mempool.values(),
-  ];
+  /** Every transaction that touches the address, mined ones first. */
+  const relevant = () => {
+    const byId = new Map(mempool);
+    Object.values(state.confirmed).forEach((tx) => byId.set(tx.txid, tx));
+    return [...byId.values()];
+  };
 
   const ensureScanned = () =>
     (scanned ??= (async () => {
+      startTracking();
       await scanBlocks();
       await scanMempool();
     })());
@@ -237,6 +339,17 @@ export function blockScanChainSource(
     async tipHeight() {
       tip = await base.tipHeight();
       return tip;
+    },
+
+    close() {
+      stopTracking?.();
+      stopTracking = null;
+    },
+
+    forget(txid: string) {
+      watched.delete(txid);
+      mempool.delete(txid);
+      scanned = null;
     },
 
     /** Look for this transaction on every sync, wherever it is. */

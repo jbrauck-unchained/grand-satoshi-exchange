@@ -118,7 +118,12 @@ export function ImportWalletModal({ isOpen, onClose }: ImportWalletModalProps) {
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={handleClose} title="Import Wallet">
+    <Modal
+      isOpen={isOpen}
+      onClose={handleClose}
+      title="Import Wallet"
+      size="md"
+    >
       {isImporting && (
         <LoadingOverlay message="Importing wallet and deriving addresses" />
       )}

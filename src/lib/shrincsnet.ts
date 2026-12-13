@@ -11,6 +11,10 @@ export const SHRINCSNET = {
   hrp: "tb",
   /** Esplora/mempool API, proxied to https://mempool.shrincsnet.com/api */
   api: "/shrincsnet/api",
+  /** The explorer's websocket, through the same proxy. */
+  socket: "/shrincsnet/api/v1/ws",
+  /** shrincsnet.com's feed of recent P2MR transactions, proxied. */
+  feed: "/shrincsnet/site/api/p2mr/recent",
   /** Faucet API, proxied to https://faucet.shrincsnet.com/api */
   faucetApi: "/shrincsnet/faucet/api",
   explorer: "https://mempool.shrincsnet.com",

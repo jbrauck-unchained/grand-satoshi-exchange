@@ -23,6 +23,11 @@ export interface P2mrWalletConfig {
    * starts. Unset: the most recent blocks only.
    */
   birthHeight?: number;
+  /**
+   * Ledger wallet-policy registrations, by device fingerprint: the HMAC a
+   * device returned when its user approved the vault.
+   */
+  deviceHmacs?: Record<string, string>;
 }
 
 export type WalletConfig = MultisigWalletConfig | P2mrWalletConfig;
@@ -109,7 +114,7 @@ export const SHRINCSNET_NETWORK = Network.SIGNET;
 export function walletSummary(config: WalletConfig): string {
   if (isP2mrConfig(config)) {
     const leaves = policyOf(config).leaves.map(describeLeaf).join(" | ");
-    return `P2MR vault · ${leaves}`;
+    return `Stronghold of Security · ${leaves}`;
   }
   const n = config.quorum.totalSigners ?? config.extendedPublicKeys.length;
   return `${config.addressType} · ${config.quorum.requiredSigners}-of-${n} · ${config.network}`;
