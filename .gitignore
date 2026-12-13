@@ -1,0 +1,11 @@
+node_modules/
+build/
+coverage/
+*.tsbuildinfo
+npm-debug.log*
+.env
+.env.*
+.DS_Store
+.vscode/
+.idea/
+.claude/settings.local.json

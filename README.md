@@ -24,13 +24,40 @@ target you set (1, 3 or 6 confirmations). Collect a green slot to clear it.
 
 ## Development
 
-Requires Node.js 24 or newer. From the monorepo root:
+Requires Node.js 24 or newer (`.nvmrc` pins 26):
 
 ```bash
 npm install
-npx turbo run build --filter='grand-satoshi-exchange^...'   # workspace packages
-npm run dev --workspace=grand-satoshi-exchange
+npm run dev        # http://localhost:5173
+npm test           # unit tests
+npm run typecheck
+npm run lint
+npm run build      # type check + production build into build/
 ```
+
+### Where the Caravan packages come from
+
+`@caravan/bitcoin`, `clients`, `multisig`, `psbt` and `bip32` are the
+published npm releases. `@caravan/wallets` is not: Ledger signing here uses
+the Device Management Kit over WebHID, which only exists on the Caravan fork's
+`feat/ledger-dmk` / `feat/ledger-device-setup` branches, so a build of it is
+vendored as `vendor/caravan-wallets-2.0.0-dmk.0.tgz` (built from
+`feat/ledger-device-setup` at `99e607e`). Once that work ships in a release,
+switch the dependency back to the npm version. To refresh the vendored build
+from a Caravan checkout on that branch:
+
+```bash
+npx turbo run build --filter=@caravan/wallets
+# copy packages/caravan-wallets/{dist,package.json,README.md,LICENSE} to an
+# empty folder, set "version" to the next 2.0.0-dmk.N, then:
+npm pack --ignore-scripts --pack-destination <this repo>/vendor
+# point package.json at the new tarball and run npm install
+```
+
+This repo was split out of the Caravan fork on 2026-12-12: the history up to
+"new ui what up" is the fork's `osrs` branch, and the three December commits
+after it are `feat/grand-satoshi-exchange`, all with the app moved from
+`apps/grand-satoshi-exchange/` to the root.
 
 ### Using your own node (and regtest)
 
@@ -46,20 +73,19 @@ docker run -d --name gse-regtest -p 127.0.0.1:18443:18443 lncm/bitcoind:v27.0 \
   -regtest -server -rpcbind=0.0.0.0 -rpcallowip=0.0.0.0/0 \
   -rpcuser=gse -rpcpassword=gsepass -fallbackfee=0.0002
 
-GSE_BITCOIND_URL=http://127.0.0.1:18443 npm run dev --workspace=grand-satoshi-exchange
+GSE_BITCOIND_URL=http://127.0.0.1:18443 npm run dev
 ```
 
 ### Tests
 
 ```bash
-npm run test --workspace=grand-satoshi-exchange
+npm test
 ```
 
 The regtest round trip (receive, confirm, 2-of-3 spend, broadcast) runs only
 against a node:
 
 ```bash
-cd apps/grand-satoshi-exchange
 GSE_REGTEST_RPC=http://gse:gsepass@127.0.0.1:18443 npx vitest run regtest
 ```
 
@@ -105,7 +131,7 @@ spends, SHRINCS included. Only a Nano S+ can load it; any other model runs it
 in Ledger's Speculos emulator, which GSE talks to at `/speculos`:
 
 ```bash
-apps/grand-satoshi-exchange/scripts/emulator.sh   # builds the app once, starts an emulated Nano S+
+scripts/emulator.sh   # builds the app once, starts an emulated Nano S+
 ```
 
 - **Stronghold of Security → Forge a Stronghold of Security → Get keys from device** fills a cosigner
